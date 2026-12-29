@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.0",
+  "schemaVersion": "1.1",
   "name": "harness-bundle",
   "description": "Portable consolidation artifact of custom agent rules, skills, scripts, and sanitized templates.",
   "repository": "collonville-tom/llm-engineering",
@@ -40,11 +40,235 @@
     {
       "name": "check_harness_bundle_sync.py",
       "source": "scripts/check_harness_bundle_sync.py"
+    },
+    {
+      "name": "check_prerequisites.sh",
+      "source": "scripts/check_prerequisites.sh"
+    },
+    {
+      "name": "check_prerequisites.py",
+      "source": "scripts/check_prerequisites.py"
+    },
+    {
+      "name": "sync_from_local.sh",
+      "source": "scripts/sync_from_local.sh"
+    },
+    {
+      "name": "sync_from_local.py",
+      "source": "scripts/sync_from_local.py"
     }
   ],
   "templates": [
     "templates/hooks.template.json",
     "templates/mcp_config.template.json"
+  ],
+  "dependencyProfiles": {
+    "core": "Minimal prerequisites required by install.sh and guard scripts.",
+    "bundle": "CLI tools required by custom rules, skills, and MCP templates.",
+    "toolchain": "V1 developer toolchain validated in llm-engineering#2 Lot 1.",
+    "harnesses": "Agent CLI harnesses validated progressively in llm-engineering#2."
+  },
+  "dependencies": [
+    {
+      "id": "bash",
+      "profile": "core",
+      "binary": "bash",
+      "versionArgs": ["--version"],
+      "minVersion": "3.2.0",
+      "install": {
+        "macos": "Preinstalled on macOS (/bin/bash)",
+        "ubuntu": "apt-get install -y --no-install-recommends bash"
+      }
+    },
+    {
+      "id": "posix-coreutils",
+      "profile": "core",
+      "binary": "readlink",
+      "additionalBinaries": ["diff", "ln", "cp", "mv", "mkdir", "date"],
+      "versionArgs": null,
+      "install": {
+        "macos": "Preinstalled on macOS",
+        "ubuntu": "apt-get install -y --no-install-recommends coreutils diffutils"
+      }
+    },
+    {
+      "id": "checksum",
+      "profile": "core",
+      "binary": "shasum",
+      "alternativeBinaries": ["sha256sum"],
+      "versionArgs": null,
+      "install": {
+        "macos": "Preinstalled on macOS (/usr/bin/shasum)",
+        "ubuntu": "apt-get install -y --no-install-recommends coreutils"
+      }
+    },
+    {
+      "id": "git",
+      "profile": "core",
+      "binary": "git",
+      "versionArgs": ["--version"],
+      "minVersion": "2.30.0",
+      "pinnedVersion": "2.54.0",
+      "install": {
+        "macos": "xcode-select --install",
+        "ubuntu": "apt-get install -y --no-install-recommends git"
+      }
+    },
+    {
+      "id": "python3",
+      "profile": "core",
+      "binary": "python3",
+      "versionArgs": ["--version"],
+      "minVersion": "3.9.0",
+      "pinnedVersion": "3.9.6",
+      "install": {
+        "macos": "xcode-select --install",
+        "ubuntu": "apt-get install -y --no-install-recommends python3"
+      }
+    },
+    {
+      "id": "openspec",
+      "profile": "bundle",
+      "binary": "openspec",
+      "versionArgs": ["--version"],
+      "minVersion": "2.4.1",
+      "pinnedVersion": "2.4.1",
+      "install": {
+        "macos": "brew install openspec",
+        "ubuntu": "npm install -g @fission-ai/openspec@2.4.1"
+      }
+    },
+    {
+      "id": "gh",
+      "profile": "bundle",
+      "binary": "gh",
+      "versionArgs": ["--version"],
+      "versionEnv": {
+        "GH_CONFIG_DIR": "${TMPDIR}"
+      },
+      "minVersion": "2.108.0",
+      "pinnedVersion": "2.108.0",
+      "install": {
+        "macos": "brew install gh",
+        "ubuntu": "apt-get install -y --no-install-recommends gh  # official GitHub CLI APT repository"
+      }
+    },
+    {
+      "id": "jq",
+      "profile": "bundle",
+      "binary": "jq",
+      "versionArgs": ["--version"],
+      "minVersion": "1.7.1",
+      "pinnedVersion": "1.7.1",
+      "install": {
+        "macos": "brew install jq",
+        "ubuntu": "apt-get install -y --no-install-recommends jq"
+      }
+    },
+    {
+      "id": "notebooklm-mcp-cli",
+      "profile": "bundle",
+      "binary": "nlm",
+      "additionalBinaries": ["notebooklm-mcp"],
+      "versionArgs": ["--version"],
+      "minVersion": "0.21.4",
+      "pinnedVersion": "0.21.4",
+      "toleratePermissionError": true,
+      "writablePathWarning": "~/.notebooklm-mcp-cli",
+      "install": {
+        "macos": "uv tool install notebooklm-mcp-cli==0.21.4",
+        "ubuntu": "uv tool install notebooklm-mcp-cli==0.21.4"
+      },
+      "note": "nlm --version checks updates in ~/.notebooklm-mcp-cli/cache; notebooklm-mcp does not support --version."
+    },
+    {
+      "id": "node",
+      "profile": "toolchain",
+      "binary": "node",
+      "versionArgs": ["--version"],
+      "minVersion": "22.0.0",
+      "pinnedVersion": "26.15.1",
+      "install": {
+        "macos": "brew install node",
+        "ubuntu": "# Install Node.js 22+ via NodeSource or official tarball"
+      }
+    },
+    {
+      "id": "npm",
+      "profile": "toolchain",
+      "binary": "npm",
+      "additionalBinaries": ["npx"],
+      "versionArgs": ["--version"],
+      "minVersion": "10.0.0",
+      "pinnedVersion": "11.21.3",
+      "install": {
+        "macos": "brew install node",
+        "ubuntu": "# Installed alongside Node.js 22+"
+      }
+    },
+    {
+      "id": "uv",
+      "profile": "toolchain",
+      "binary": "uv",
+      "additionalBinaries": ["uvx"],
+      "versionArgs": ["--version"],
+      "minVersion": "0.14.0",
+      "pinnedVersion": "0.14.0",
+      "install": {
+        "macos": "brew install uv",
+        "ubuntu": "COPY --from=ghcr.io/astral-sh/uv:0.14.0 /uv /uvx /usr/local/bin/"
+      }
+    },
+    {
+      "id": "uv-python-3.11",
+      "profile": "toolchain",
+      "checkType": "command",
+      "command": ["uv", "python", "list", "--only-installed"],
+      "versionRegex": "cpython-(3\\.11\\.\\d+)",
+      "minVersion": "3.11.0",
+      "pinnedVersion": "3.11.18",
+      "install": {
+        "macos": "uv python install 3.11",
+        "ubuntu": "uv python install 3.11"
+      }
+    },
+    {
+      "id": "ripgrep",
+      "profile": "toolchain",
+      "binary": "rg",
+      "versionArgs": ["--version"],
+      "minVersion": "16.0.0",
+      "pinnedVersion": "16.0.0",
+      "install": {
+        "macos": "brew install ripgrep",
+        "ubuntu": "apt-get install -y --no-install-recommends ripgrep"
+      }
+    },
+    {
+      "id": "ast-grep",
+      "profile": "toolchain",
+      "binary": "ast-grep",
+      "versionArgs": ["--version"],
+      "minVersion": "0.51.4",
+      "pinnedVersion": "0.51.4",
+      "install": {
+        "macos": "brew install ast-grep",
+        "ubuntu": "npm install -g @ast-grep/cli@0.51.4"
+      },
+      "note": "Always check ast-grep, never sg (deprecated in 0.51.4 and collides with /usr/bin/sg on Ubuntu/Debian)."
+    },
+    {
+      "id": "copilot",
+      "profile": "harnesses",
+      "binary": "copilot",
+      "versionArgs": ["--version"],
+      "minVersion": "1.0.129",
+      "pinnedVersion": "1.0.129",
+      "install": {
+        "macos": "npm install -g @github/copilot@1.0.129",
+        "ubuntu": "npm install -g @github/copilot@1.0.129"
+      }
+    }
   ],
   "excludedFromArtifact": [
     "hooks.json",

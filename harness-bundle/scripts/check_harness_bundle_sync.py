@@ -37,11 +37,15 @@ def load_json(path: Path) -> dict[str, Any]:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def load_exclusions() -> tuple[set[str], set[str]]:
+def load_exclusions() -> dict[str, set[str]]:
     data = load_json(LOCAL_EXCLUSIONS_PATH)
-    hooks = set(data.get("localHooks", []))
-    mcps = set(data.get("localMcpServers", []))
-    return hooks, mcps
+    return {
+        "hooks": set(data.get("localHooks", [])),
+        "mcps": set(data.get("localMcpServers", [])),
+        "rules": set(data.get("localRules", [])),
+        "skills": set(data.get("localSkills", [])),
+        "scripts": set(data.get("localScripts", [])),
+    }
 
 
 def resolve_expected_source(source_rel: str) -> Path:
@@ -62,23 +66,23 @@ def check_manifest_entries(manifest: dict[str, Any]) -> tuple[list[str], dict[st
     return drift, expected
 
 
-def check_unmanaged_entries(expected: dict[str, set[str]]) -> list[str]:
+def check_unmanaged_entries(
+    expected: dict[str, set[str]],
+    exclusions: dict[str, set[str]],
+) -> list[str]:
+    labels = {"rules": "règle non gérée", "skills": "skill non géré", "scripts": "script non géré"}
     drift: list[str] = []
-    for name_path in sorted((CONFIG_DIR / "rules").glob("*.md")):
-        if name_path.name not in expected["rules"]:
-            drift.append(f"règle non gérée : rules/{name_path.name}")
-    skills_dir = CONFIG_DIR / "skills"
-    if skills_dir.is_dir():
-        for entry in sorted(skills_dir.iterdir()):
-            if entry.name.startswith(".") or entry.name in OPENSPEC_BASE_SKILLS:
+    for sub in MANAGED_SUBDIRS:
+        sub_dir = CONFIG_DIR / sub
+        if not sub_dir.is_dir():
+            continue
+        for entry in sorted(sub_dir.iterdir()):
+            if entry.name.startswith(".") or entry.name in exclusions[sub]:
                 continue
-            if entry.name not in expected["skills"]:
-                drift.append(f"skill non géré : skills/{entry.name}")
-    scripts_dir = CONFIG_DIR / "scripts"
-    if scripts_dir.is_dir():
-        for entry in sorted(scripts_dir.iterdir()):
-            if not entry.name.startswith(".") and entry.name not in expected["scripts"]:
-                drift.append(f"script non géré : scripts/{entry.name}")
+            if sub == "skills" and entry.name in OPENSPEC_BASE_SKILLS:
+                continue
+            if entry.name not in expected[sub]:
+                drift.append(f"{labels[sub]} : {sub}/{entry.name}")
     return drift
 
 
@@ -99,10 +103,10 @@ def collect_drift() -> list[str]:
     if not MANIFEST_PATH.is_file():
         return []
     manifest = load_json(MANIFEST_PATH)
-    local_hooks, local_mcps = load_exclusions()
+    exclusions = load_exclusions()
     drift, expected = check_manifest_entries(manifest)
-    drift.extend(check_unmanaged_entries(expected))
-    drift.extend(check_template_keys(local_hooks, local_mcps))
+    drift.extend(check_unmanaged_entries(expected, exclusions))
+    drift.extend(check_template_keys(exclusions["hooks"], exclusions["mcps"]))
     return drift
 
 
@@ -139,7 +143,8 @@ def handle_pre_tool_use(payload: dict[str, Any]) -> dict[str, Any]:
             "decision": "deny",
             "reason": (
                 "Modifiez ou créez d'abord dans harness-bundle/ puis liez via "
-                "install.sh (cf. règle harness-bundle-sync)."
+                "install.sh (ou exportez via scripts/sync_from_local.sh --diff / --apply, "
+                "cf. règle harness-bundle-sync)."
             ),
         }
     return {}
@@ -158,8 +163,9 @@ def handle_stop(payload: dict[str, Any]) -> dict[str, Any]:
         "decision": "continue",
         "reason": (
             f"Dérive détectée avec harness-bundle :\n{lines}\n"
-            "Synchronise llm-engineering/harness-bundle/ (manifest.json, install.sh, "
-            "templates/) puis vérifie avec install.sh --check."
+            "Exécute harness-bundle/scripts/sync_from_local.sh --diff puis --apply "
+            "(contrôle anti-secrets et anti-chemins personnels intégré), puis vérifie "
+            "avec install.sh --check."
         ),
     }
 
@@ -191,6 +197,10 @@ def run_check() -> int:
         return 0
     for item in drift:
         print(f"DRIFT: {item}", file=sys.stderr)
+    print(
+        "HINT: exécute harness-bundle/scripts/sync_from_local.sh --diff puis --apply.",
+        file=sys.stderr,
+    )
     return 1
 
 

@@ -1,35 +1,51 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT_DIR="$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TARGET_DIR="${GEMINI_CONFIG_DIR:-${HOME}/.gemini/config}"
 
 INSTALL_MODE="symlink"
 ACTION="install"
 REPLACE=0
+CHECK_DEPS=0
+DEPS_PROFILE="core,bundle"
+DEPS_MANIFEST=""
 TIMESTAMP="$(date +%Y%m%d%H%M%S)"
 BACKUP_DIR=""
 FAILED=0
 
-RULES=(
-  "rules/harness-bundle-sync.md:rules/harness-bundle-sync.md"
-  "rules/openspec-clean-code.md:rules/openspec-clean-code.md"
-  "rules/openspec-git-workflow.md:rules/openspec-git-workflow.md"
-)
+MAPPINGS=()
 
-SKILLS=(
-  "skills/commit-secret-check:skills/commit-secret-check"
-  "skills/openspec-archive-delivery:skills/openspec-archive-delivery"
-  "skills/pr-independent-reviewer:skills/pr-independent-reviewer"
-  "../skills/mentor:skills/mentor"
-)
-
-SCRIPTS=(
-  "scripts/check_harness_bundle_sync.py:scripts/check_harness_bundle_sync.py"
-)
+load_manifest_mappings() {
+  local manifest_path="${SCRIPT_DIR}/manifest.json"
+  if ! command -v python3 >/dev/null 2>&1; then
+    echo "ERROR: python3 is required to read ${manifest_path}" >&2
+    exit 1
+  fi
+  if [[ ! -f "${manifest_path}" ]]; then
+    echo "ERROR: manifest not found: ${manifest_path}" >&2
+    exit 1
+  fi
+  local line
+  while IFS= read -r line; do
+    if [[ -n "${line}" ]]; then
+      MAPPINGS+=("${line}")
+    fi
+  done < <(python3 -c '
+import json, sys
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+for section in ("rules", "skills", "scripts"):
+    for item in data.get(section, []):
+        print(item["source"] + ":" + section + "/" + item["name"])
+' "${manifest_path}")
+  if [[ "${#MAPPINGS[@]}" -eq 0 ]]; then
+    echo "ERROR: no entries found in ${manifest_path}" >&2
+    exit 1
+  fi
+}
 
 usage() {
-  echo "Usage: $(basename "$0") [--mode symlink|copy] [--target <dir>] [--check|--dry-run] [--replace]"
+  echo "Usage: $(basename "$0") [--mode symlink|copy] [--target <dir>] [--check|--dry-run] [--replace] [--check-deps] [--deps-profile <csv|all>] [--deps-manifest <path>]"
 }
 
 parse_args() {
@@ -40,6 +56,9 @@ parse_args() {
       --check) ACTION="check"; shift ;;
       --dry-run) ACTION="dry-run"; shift ;;
       --replace) REPLACE=1; shift ;;
+      --check-deps) CHECK_DEPS=1; shift ;;
+      --deps-profile) DEPS_PROFILE="${2:-}"; shift 2 ;;
+      --deps-manifest) DEPS_MANIFEST="${2:-}"; shift 2 ;;
       -h|--help) usage; exit 0 ;;
       *) echo "ERROR: unknown option: $1" >&2; usage >&2; exit 2 ;;
     esac
@@ -58,7 +77,7 @@ resolve_src() {
     return 0
   fi
   local dir base
-  dir="$(cd "$(dirname "${full}")" && pwd)"
+  dir="$(cd -P "$(dirname "${full}")" && pwd)"
   base="$(basename "${full}")"
   echo "${dir}/${base}"
 }
@@ -167,9 +186,21 @@ process_mapping() {
   esac
 }
 
+run_check_deps() {
+  local args=("--profile" "${DEPS_PROFILE}")
+  if [[ -n "${DEPS_MANIFEST}" ]]; then
+    args+=("--manifest" "${DEPS_MANIFEST}")
+  fi
+  "${SCRIPT_DIR}/scripts/check_prerequisites.sh" "${args[@]}"
+}
+
 main() {
   parse_args "$@"
-  for entry in "${RULES[@]}" "${SKILLS[@]}" "${SCRIPTS[@]}"; do
+  if [[ "${CHECK_DEPS}" -eq 1 ]]; then
+    run_check_deps
+  fi
+  load_manifest_mappings
+  for entry in "${MAPPINGS[@]}"; do
     process_mapping "${entry}"
   done
   exit "${FAILED}"
