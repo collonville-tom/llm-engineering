@@ -23,6 +23,7 @@ Il sert deux usages complémentaires avec une seule source de vérité Git :
 harness-bundle/
 ├── README.md
 ├── manifest.json
+├── skills-lock.json
 ├── install.sh
 ├── rules/
 │   ├── harness-bundle-sync.md
@@ -33,7 +34,9 @@ harness-bundle/
 │   ├── check_prerequisites.py
 │   ├── check_prerequisites.sh
 │   ├── sync_from_local.py
-│   └── sync_from_local.sh
+│   ├── sync_from_local.sh
+│   ├── sync_third_party_skills.py
+│   └── sync_third_party_skills.sh
 ├── skills/
 │   ├── commit-secret-check/
 │   ├── openspec-archive-delivery/
@@ -43,14 +46,16 @@ harness-bundle/
 │   └── mcp_config.template.json
 └── tests/
     ├── test_check_prerequisites.py
-    └── test_sync_from_local.py
+    ├── test_sync_from_local.py
+    └── test_sync_third_party_skills.py
 ```
 
 | Élément | Rôle |
 |---|---|
-| `manifest.json` | Inventaire déclaratif v1.1 du bundle (`rules`, `skills`, `scripts`, `templates`, `dependencyProfiles`, `dependencies` et exclusions explicites) — source de vérité unique lue par `install.sh`. |
-| `install.sh` | Installateur idempotent piloté par `manifest.json` (`--mode symlink\|copy`, `--target`, `--check`, `--dry-run`, `--replace`, `--check-deps`, `--deps-profile`, `--deps-manifest`). |
-| `rules/harness-bundle-sync.md` | Règle globale imposant de synchroniser `harness-bundle/` via `sync_from_local.sh` et `install.sh`. |
+| `manifest.json` | Inventaire déclaratif v1.1 du bundle (`rules`, `skills`, `scripts`, `skillsLock`, `templates`, `dependencyProfiles`, `dependencies` et exclusions explicites) — source de vérité unique lue par `install.sh`. |
+| `skills-lock.json` | Lockfile versionné (schéma v2) épinglant les skills tiers retenus par dépôt, `skillPath`, commit SHA exact et empreinte SHA-256 (zéro métadonnée machine, hors les 6 `openspec-*`). |
+| `install.sh` | Installateur idempotent piloté par `manifest.json` (`--mode symlink\|copy`, `--target`, `--check`, `--dry-run`, `--replace`, `--check-deps`, `--with-third-party-skills`, `--skills-target`). |
+| `rules/harness-bundle-sync.md` | Règle globale imposant de synchroniser `harness-bundle/` via `sync_from_local.sh`, `sync_third_party_skills.sh` et `install.sh`. |
 | `rules/openspec-clean-code.md` | Règle globale Clean Code & Clean Architecture appliquée aux workflows OpenSpec (`propose`, `update`, `apply`). |
 | `rules/openspec-git-workflow.md` | Règle globale de workflow Git/GitHub, sobriété tokens et synchronisation GitHub Projects V2. |
 | `scripts/check_harness_bundle_sync.py` | Contrôleur CLI (`--check`) et hook Antigravity (`--hook`, `PreToolUse` + `Stop`) bloquant l'édition hors bundle et orientant vers `sync_from_local.sh`. |
@@ -58,8 +63,11 @@ harness-bundle/
 | `scripts/check_prerequisites.py` | Moteur générique stdlib lisant `manifest.json` v1.1 (profils, versions, pièges terrain, mode `--runtime`, sorties table / `--json` / `--print-install`). |
 | `scripts/sync_from_local.sh` | Wrapper Bash pur de synchronisation inverse (`--diff` / `--apply`) résolvant son symlink avant délégation à `sync_from_local.py`. |
 | `scripts/sync_from_local.py` | Audit et export sécurisé (local → dépôt) avec contrôle anti-secrets (`commit-secret-check`), anti-chemins personnels et assainissement des templates. |
+| `scripts/sync_third_party_skills.sh` | Wrapper Bash pur pour verrouiller, vérifier et restaurer les skills tiers épinglés dans `skills-lock.json`. |
+| `scripts/sync_third_party_skills.py` | Moteur `git` + `python3` stdlib (`--capture`, `--check`, `--install`, `--prune`, `--dry-run`, `--json`) avec checkout commit SHA exact et contrôle SHA-256. |
 | `tests/test_check_prerequisites.py` | Suite `unittest` couvrant le parsing de versions, les profils, les pièges CLI/runtime, le wrapper Bash et `install.sh --check-deps`. |
 | `tests/test_sync_from_local.py` | Suite `unittest` couvrant `--diff`, `--apply`, blocage anti-secrets/chemins personnels, symlinks externes/manquants, templates assainis et `install.sh` dynamique. |
+| `tests/test_sync_third_party_skills.py` | Suite `unittest` hors ligne (dépôts Git temporaires) couvrant `--capture`, `--check`, `--install` par SHA, blocage SHA-256, `--prune` et `install.sh --with-third-party-skills`. |
 | `skills/commit-secret-check/` | Skill et script Python (`check_staged_secrets.py`) bloquant la présence de secrets dans les fichiers stagés. |
 | `skills/openspec-archive-delivery/` | Skill de livraison complète pour `openspec archive` (sync, archive, push, scan Jenkins, PR, revue indépendante, merge). |
 | `skills/pr-independent-reviewer/` | Directives du sous-agent indépendant de revue de Pull Request. |
@@ -128,6 +136,19 @@ Le mode `--runtime` reste séparé du build-time et vérifie sans lire ni affich
 - Bloque tout chemin personnel absolu (`/Users/<user>/`, `/home/<user>/`) et tout symlink externe/cassé.
 - Assainit automatiquement les nouvelles entrées `hooks.json` et `mcp_config.json` (`${HOME}`, placeholders `${PREFIX_KEY}`) avant de les fusionner dans `templates/`.
 - Les exclusions locales (`.harness-bundle-local.json`) acceptent `localHooks`, `localMcpServers`, `localRules`, `localSkills` et `localScripts`.
+
+## Skills tiers verrouillés (`skills-lock.json`)
+
+`skills-lock.json` épingle les skills tiers externes (`ast-grep/agent-skill`, `mattpocock/skills`, `addyosmani/agent-skills`) par **commit SHA exact** et **empreinte SHA-256** (les 6 skills de base `openspec-*` restent gérés par `openspec update`). La restauration s'exécute uniquement via **`git` + `python3`** (zéro dépendance `npx` ou registre npm) :
+
+```bash
+./scripts/sync_third_party_skills.sh --check                    # Audit SHA-256 lecture seule
+./scripts/sync_third_party_skills.sh --install                  # Restaure au commit exact (vérif SHA-256)
+./scripts/sync_third_party_skills.sh --install --prune          # Retire aussi les skills tiers non verrouillés
+./scripts/sync_third_party_skills.sh --capture                  # Met à jour skills-lock.json depuis ~/.agents
+./install.sh --with-third-party-skills                          # Déploie le bundle + skills tiers
+./install.sh --check --with-third-party-skills                  # Vérifie bundle + skills tiers
+```
 
 ## Utilisation
 

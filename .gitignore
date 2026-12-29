@@ -50,3 +50,6 @@ Thumbs.db
 
 db.sqlite3
 .env
+
+# Restored third-party skills (pinned via harness-bundle/skills-lock.json)
+harness-bundle/.agents/

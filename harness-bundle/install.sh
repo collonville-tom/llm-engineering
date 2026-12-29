@@ -10,6 +10,8 @@ REPLACE=0
 CHECK_DEPS=0
 DEPS_PROFILE="core,bundle"
 DEPS_MANIFEST=""
+WITH_THIRD_PARTY_SKILLS=0
+SKILLS_TARGET="${HOME}/.agents/skills"
 TIMESTAMP="$(date +%Y%m%d%H%M%S)"
 BACKUP_DIR=""
 FAILED=0
@@ -45,7 +47,7 @@ for section in ("rules", "skills", "scripts"):
 }
 
 usage() {
-  echo "Usage: $(basename "$0") [--mode symlink|copy] [--target <dir>] [--check|--dry-run] [--replace] [--check-deps] [--deps-profile <csv|all>] [--deps-manifest <path>]"
+  echo "Usage: $(basename "$0") [--mode symlink|copy] [--target <dir>] [--check|--dry-run] [--replace] [--check-deps] [--deps-profile <csv|all>] [--deps-manifest <path>] [--with-third-party-skills] [--skills-target <dir>]"
 }
 
 parse_args() {
@@ -59,6 +61,8 @@ parse_args() {
       --check-deps) CHECK_DEPS=1; shift ;;
       --deps-profile) DEPS_PROFILE="${2:-}"; shift 2 ;;
       --deps-manifest) DEPS_MANIFEST="${2:-}"; shift 2 ;;
+      --with-third-party-skills) WITH_THIRD_PARTY_SKILLS=1; shift ;;
+      --skills-target) SKILLS_TARGET="${2:-}"; shift 2 ;;
       -h|--help) usage; exit 0 ;;
       *) echo "ERROR: unknown option: $1" >&2; usage >&2; exit 2 ;;
     esac
@@ -194,6 +198,18 @@ run_check_deps() {
   "${SCRIPT_DIR}/scripts/check_prerequisites.sh" "${args[@]}"
 }
 
+run_third_party_skills() {
+  local args=("--target" "${SKILLS_TARGET}")
+  case "${ACTION}" in
+    check) args=("--check" "${args[@]}") ;;
+    dry-run) args=("--install" "--dry-run" "${args[@]}") ;;
+    install) args=("--install" "${args[@]}") ;;
+  esac
+  if ! "${SCRIPT_DIR}/scripts/sync_third_party_skills.sh" "${args[@]}"; then
+    FAILED=1
+  fi
+}
+
 main() {
   parse_args "$@"
   if [[ "${CHECK_DEPS}" -eq 1 ]]; then
@@ -203,6 +219,9 @@ main() {
   for entry in "${MAPPINGS[@]}"; do
     process_mapping "${entry}"
   done
+  if [[ "${WITH_THIRD_PARTY_SKILLS}" -eq 1 ]]; then
+    run_third_party_skills
+  fi
   exit "${FAILED}"
 }
 

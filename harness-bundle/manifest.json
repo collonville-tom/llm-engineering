@@ -56,8 +56,17 @@
     {
       "name": "sync_from_local.py",
       "source": "scripts/sync_from_local.py"
+    },
+    {
+      "name": "sync_third_party_skills.sh",
+      "source": "scripts/sync_third_party_skills.sh"
+    },
+    {
+      "name": "sync_third_party_skills.py",
+      "source": "scripts/sync_third_party_skills.py"
     }
   ],
+  "skillsLock": "skills-lock.json",
   "templates": [
     "templates/hooks.template.json",
     "templates/mcp_config.template.json"
