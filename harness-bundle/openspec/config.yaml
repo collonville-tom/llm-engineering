@@ -3,18 +3,63 @@ schema: spec-driven
 context: |
   Ce dépôt (`llm-engineering/harness-bundle/`) est PUBLIC : zéro secret, token,
   fichier d'auth ou chemin personnel (`/Users/...`, `/home/...`) ne doit être versionné.
+  Langue : rédiger `proposal.md`, `design.md` et `tasks.md` en français ; dans `specs/`,
+  conserver les mots-clés normatifs OpenSpec (`SHALL`, `MUST`, `WHEN`, `THEN`, `AND`)
+  avec des formulations claires en français (ou anglais technique cohérent).
   Compatibilité stricte : Bash 3.2 (macOS) et Python 3.9+ (stdlib uniquement).
   Clean Code : fonctions applicatives <= 25 lignes (vérifiées par AST), faible
   imbrication (<= 3), mono-responsabilité, tests `unittest` hors ligne.
   Les skills externes (`openspec`, `openspec-*`, `~/.agents/skills/*`) sont immuables :
   toute personnalisation passe par des surcouches dans `harness-bundle/` ou `config.yaml`.
 
+rules:
+  proposal:
+    - "Référencer le ticket GitHub lié (`#<N>`) s'il existe."
+    - "Inclure une section explicite `Hors périmètre` (sécurité dépôt public, skills externes immuables)."
+  specs:
+    - "Chaque exigence ajoutée ou modifiée doit comporter au moins un scénario vérifiable (`WHEN` / `THEN`)."
+    - "Couvrir explicitement les invariants de sécurité (zéro secret, zéro chemin hôte) et de compatibilité (Bash 3.2, Python 3.9+ stdlib) lorsqu'ils sont impactés."
+  design:
+    - "Inclure une section `### Clean Code & Clean Architecture` (frontières de couches, séparation I/O vs logique, seuil <= 25 lignes par fonction, tests de caractérisation si refactor)."
+    - "Documenter les impacts sur `manifest.json`, `skills-lock.json`, `README.md`, les garde-fous et la portabilité macOS / Ubuntu."
+  tasks:
+    - "Si du code existant peu couvert est remanié, placer les tests de caractérisation en tête de liste."
+    - "Avant la vérification finale, inclure un groupe cochable `Passe Clean Code & Clean Architecture` (audit AST <= 25 lignes, absence de duplication, ré-exécution complète des tests)."
+
 operations:
   apply:
     guidance:
-      - Appliquer les 2 passes Clean Code (fonctionnel + tests verts, puis audit AST <= 25 lignes).
-      - Lancer les tests en mode concis (`python3 -m unittest discover -s tests -q`).
+      - "Appliquer les 2 passes Clean Code (Passe 1 : fonctionnel + tests verts ; Passe 2 : audit AST <= 25 lignes et raffinement iso-fonctionnel)."
+      - "Lancer les tests en mode concis : `python3 -m unittest discover -s tests -q` depuis `harness-bundle/` (ou `-s harness-bundle/tests` depuis la racine du dépôt)."
+      - "Ne faire ni commit ni push en fin d'apply ; laisser les modifications dans le working tree."
   archive:
     guidance:
       - "STOP si atteint via `openspec-archive-change` : pour tout archivage standard, exécuter `openspec-archive-delivery` (commit, sync implicite, archive, push, PR, revue indépendante, merge `--merge`)."
-      - Ne jamais exécuter l'archivage local brut sans Git/PR sauf demande explicite de l'utilisateur.
+      - "Ne jamais exécuter l'archivage local brut sans Git/PR sauf demande explicite de l'utilisateur."
+
+lifecycle:
+  actions:
+    verify-bundle-quality:
+      title: "Vérification finale Clean Code, tests et hygiène dépôt public"
+      description: "Valide les tests hors ligne, le seuil AST <= 25 lignes, l'absence de données sensibles et la synchronisation du bundle."
+      instructions: |
+        Avant de conclure apply :
+        1. Exécuter `python3 -m unittest discover -s tests -q` depuis `harness-bundle/` (ou `-s harness-bundle/tests` depuis la racine du dépôt).
+        2. Vérifier par AST qu'aucune fonction Python applicative modifiée ne dépasse 25 lignes.
+        3. Contrôler l'absence de secrets et de chemins absolus hôte (`/Users/...`, `/home/...`).
+        4. Vérifier la synchronisation locale (`./install.sh --check --with-third-party-skills` et `./scripts/sync_from_local.sh --diff`, ou leur équivalent `harness.sh`).
+        5. Ne faire aucun commit ni push en fin de phase.
+    redirect-archive-delivery:
+      title: "Redirection vers openspec-archive-delivery"
+      description: "Garantit l'usage du workflow de livraison complet (PR, revue indépendante, merge --merge) au lieu d'un archivage local brut."
+      instructions: |
+        STOP si cette opération a été atteinte via `openspec-archive-change`.
+        Pour tout archivage standard, exécuter `openspec-archive-delivery` (commit d'implémentation, sync implicite des specs, archivage OpenSpec, push, scan Jenkins, PR GitHub, revue indépendante, merge `--merge` et clôture du ticket lié).
+        Ne poursuivre en archivage local brut que sur demande explicite de l'utilisateur.
+  triggers:
+    - on: change.apply.completed
+      action: verify-bundle-quality
+      mode: auto
+    - on: change.archive.before
+      action: redirect-archive-delivery
+      mode: auto
