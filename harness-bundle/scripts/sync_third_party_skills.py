@@ -23,6 +23,7 @@ from typing import Any
 
 LOCK_VERSION = 2
 OPENSPEC_BASE_SKILLS = {
+    "openspec",
     "openspec-apply-change",
     "openspec-archive-change",
     "openspec-explore",

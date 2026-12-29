@@ -25,6 +25,7 @@ from typing import Any
 DEFAULT_VERSION_REGEX = r"(\d+\.\d+(?:\.\d+)?)"
 DEFAULT_PROFILES = "core,bundle"
 OPENSPEC_BASE_SKILLS = (
+    "openspec",
     "openspec-apply-change",
     "openspec-archive-change",
     "openspec-explore",
@@ -392,13 +393,14 @@ def check_jenkins_mcp_env(config_dir: Path) -> RuntimeItem:
 
 def check_openspec_base_skills(config_dir: Path) -> RuntimeItem:
     skills_dir = config_dir / "skills"
+    total = len(OPENSPEC_BASE_SKILLS)
     missing = [name for name in OPENSPEC_BASE_SKILLS if not safe_is_dir(skills_dir / name)]
     if not missing:
-        return RuntimeItem(id="openspec-base-skills", status="OK", detail="6/6 openspec base skills present.")
+        return RuntimeItem(id="openspec-base-skills", status="OK", detail=f"{total}/{total} openspec base skills present.")
     return RuntimeItem(
         id="openspec-base-skills",
         status="MISSING",
-        detail=f"Missing {len(missing)}/6 base skills: {', '.join(missing)}.",
+        detail=f"Missing {len(missing)}/{total} base skills: {', '.join(missing)}.",
         remediation="Run 'openspec update' to regenerate base skills.",
     )
 

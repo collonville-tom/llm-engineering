@@ -18,10 +18,12 @@ BUNDLE_DIR = Path(__file__).resolve().parent.parent
 REPO_DIR = BUNDLE_DIR.parent
 MANIFEST_PATH = BUNDLE_DIR / "manifest.json"
 CONFIG_DIR = Path(os.environ.get("GEMINI_CONFIG_DIR", str(Path.home() / ".gemini" / "config")))
+AGENTS_SKILLS_DIR = Path(os.environ.get("AGENTS_SKILLS_DIR", str(Path.home() / ".agents" / "skills")))
 LOCAL_EXCLUSIONS_PATH = CONFIG_DIR / ".harness-bundle-local.json"
 
 MANAGED_SUBDIRS = ("rules", "skills", "scripts")
 OPENSPEC_BASE_SKILLS = {
+    "openspec",
     "openspec-apply-change",
     "openspec-archive-change",
     "openspec-explore",
@@ -123,30 +125,56 @@ def is_managed_symlink(target: Path, subdir_root: Path) -> bool:
     return False
 
 
+def deny_response(reason: str) -> dict[str, str]:
+    return {"decision": "deny", "reason": reason}
+
+
+def check_immutable_skill_target(target: Path) -> dict[str, Any] | None:
+    try:
+        target.relative_to(AGENTS_SKILLS_DIR)
+        return deny_response(
+            "Les skills tiers et OpenSpec sous ~/.agents/skills/ sont en lecture seule : "
+            "ne jamais modifier un skill externe directement (utiliser une règle/surcouche "
+            "dans harness-bundle/ ou openspec/config.yaml)."
+        )
+    except ValueError:
+        return None
+
+
+def check_managed_subdir_target(target: Path, sub: str) -> dict[str, Any] | None:
+    sub_root = CONFIG_DIR / sub
+    try:
+        rel = target.relative_to(sub_root)
+    except ValueError:
+        return None
+    if sub == "skills" and rel.parts and rel.parts[0] in OPENSPEC_BASE_SKILLS:
+        return deny_response(
+            "Les skills de base générés par la CLI openspec sont en lecture seule : "
+            "ne jamais les éditer (utiliser une règle/surcouche dans harness-bundle/ "
+            "ou openspec/config.yaml)."
+        )
+    if is_managed_symlink(target, sub_root):
+        return {}
+    return deny_response(
+        "Modifiez ou créez d'abord dans harness-bundle/ puis liez via "
+        "install.sh (ou exportez via scripts/sync_from_local.sh --diff / --apply, "
+        "cf. règle harness-bundle-sync)."
+    )
+
+
 def handle_pre_tool_use(payload: dict[str, Any]) -> dict[str, Any]:
     args = payload.get("toolCall", {}).get("args", {})
     raw_path = args.get("Path") or args.get("path") or ""
     if not raw_path:
         return {}
     target = Path(raw_path).expanduser()
+    immutable = check_immutable_skill_target(target)
+    if immutable is not None:
+        return immutable
     for sub in MANAGED_SUBDIRS:
-        sub_root = CONFIG_DIR / sub
-        try:
-            rel = target.relative_to(sub_root)
-        except ValueError:
-            continue
-        if sub == "skills" and rel.parts and rel.parts[0] in OPENSPEC_BASE_SKILLS:
-            return {}
-        if is_managed_symlink(target, sub_root):
-            return {}
-        return {
-            "decision": "deny",
-            "reason": (
-                "Modifiez ou créez d'abord dans harness-bundle/ puis liez via "
-                "install.sh (ou exportez via scripts/sync_from_local.sh --diff / --apply, "
-                "cf. règle harness-bundle-sync)."
-            ),
-        }
+        verdict = check_managed_subdir_target(target, sub)
+        if verdict is not None:
+            return verdict
     return {}
 
 

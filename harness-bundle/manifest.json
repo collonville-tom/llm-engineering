@@ -284,7 +284,7 @@
     "mcp_config.json",
     "config.json",
     ".harness-bundle-local.json",
-    "openspec-* (base skills generated and updated by the openspec CLI)",
+    "openspec / openspec-* (base skills generated and updated by the openspec CLI)",
     "auth credentials, tokens, cookies, and local caches"
   ]
 }

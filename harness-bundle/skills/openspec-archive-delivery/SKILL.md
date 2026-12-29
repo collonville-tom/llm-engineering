@@ -1,7 +1,7 @@
 ---
 name: openspec-archive-delivery
 description: >-
-  Procédure complète de livraison lors de `openspec archive` : commit d'implémentation, synchronisation implicite des specs, archivage OpenSpec, push de la branche de travail, indexation Jenkins, création de PR GitHub, revue indépendante par sous-agent spécialisé (`pr-independent-reviewer`, modèle léger par défaut), création automatique d'un ticket `needs-refinement` sur remarques mineures, merge `--merge` automatique si `VALIDÉE` + Jenkins `SUCCESS`, clôture du ticket lié et retour propre sur la branche de base. À charger uniquement lors d'une invocation explicite de `openspec archive`.
+  À utiliser en priorité pour toute demande "openspec archive", "opsx archive" ou d'archivage d'un change OpenSpec (remplace openspec-archive-change, réservé au seul archivage local brut sans Git). Procédure complète de livraison : commit d'implémentation, synchronisation implicite des specs, archivage OpenSpec, push de la branche de travail, indexation Jenkins, création de PR GitHub, revue indépendante par sous-agent spécialisé (`pr-independent-reviewer`, modèle léger par défaut), création automatique d'un ticket `needs-refinement` sur remarques mineures, merge `--merge` automatique si `VALIDÉE` + Jenkins `SUCCESS`, clôture du ticket lié et retour propre sur la branche de base.
 ---
 
 # Livraison complète `openspec archive`

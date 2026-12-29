@@ -53,7 +53,7 @@ harness-bundle/
 | Élément | Rôle |
 |---|---|
 | `manifest.json` | Inventaire déclaratif v1.1 du bundle (`rules`, `skills`, `scripts`, `skillsLock`, `templates`, `dependencyProfiles`, `dependencies` et exclusions explicites) — source de vérité unique lue par `install.sh`. |
-| `skills-lock.json` | Lockfile versionné (schéma v2) épinglant les skills tiers retenus par dépôt, `skillPath`, commit SHA exact et empreinte SHA-256 (zéro métadonnée machine, hors les 6 `openspec-*`). |
+| `skills-lock.json` | Lockfile versionné (schéma v2) épinglant les skills tiers retenus par dépôt, `skillPath`, commit SHA exact et empreinte SHA-256 (zéro métadonnée machine, hors les skills de base `openspec` / `openspec-*`). |
 | `install.sh` | Installateur idempotent piloté par `manifest.json` (`--mode symlink\|copy`, `--target`, `--check`, `--dry-run`, `--replace`, `--check-deps`, `--with-third-party-skills`, `--skills-target`). |
 | `rules/harness-bundle-sync.md` | Règle globale imposant de synchroniser `harness-bundle/` via `sync_from_local.sh`, `sync_third_party_skills.sh` et `install.sh`. |
 | `rules/openspec-clean-code.md` | Règle globale Clean Code & Clean Architecture appliquée aux workflows OpenSpec (`propose`, `update`, `apply`). |
@@ -78,7 +78,7 @@ harness-bundle/
 ## Garde-fou de synchronisation (`harness-bundle-sync-guard`)
 
 Le hook `harness-bundle-sync-guard` (adossé à `scripts/check_harness_bundle_sync.py --hook`) protège la cohérence sur deux événements :
-- **`PreToolUse`** (`write_file|edit_file`) : refuse l'édition directe d'un fichier non symlinké sous `~/.gemini/config/{rules,skills,scripts}` (hors les 6 skills de base `openspec-*`).
+- **`PreToolUse`** (`write_file|edit_file`) : refuse l'édition directe d'un fichier non symlinké sous `~/.gemini/config/{rules,skills,scripts}` (hors les skills de base `openspec` / `openspec-*`).
 - **`Stop`** : détecte en fin de tour toute dérive entre `~/.gemini/config/` et `manifest.json` / `templates/` (y compris hooks ou noms de serveurs MCP ajoutés sans entrée correspondante dans `templates/`).
 
 Pour exempter un hook ou serveur MCP strictement local sur une machine, créer `~/.gemini/config/.harness-bundle-local.json` (hors Git) :
@@ -92,7 +92,7 @@ Pour exempter un hook ou serveur MCP strictement local sur une machine, créer `
 ## Séparation du cycle de vie
 
 - **Versionné dans `harness-bundle/`** : règles, skills personnalisés, scripts de garde-fou et templates assainis.
-- **Hors bundle (générés par CLI)** : les 6 skills de base `openspec-*`, gérés et régénérés par `openspec update`.
+- **Hors bundle (générés par CLI)** : les skills de base `openspec` / `openspec-*`, gérés et régénérés par `openspec update`.
 - **Hors Git (locaux / runtime)** : `hooks.json`, `mcp_config.json`, `config.json`, `.harness-bundle-local.json`, identifiants, sessions et caches.
 
 ## Préflight des dépendances
@@ -117,11 +117,11 @@ Pour exempter un hook ou serveur MCP strictement local sur une machine, créer `
 ./install.sh --check-deps --deps-profile core,bundle            # Bloque avant copie/symlink si KO
 ```
 
-Le mode `--runtime` reste séparé du build-time et vérifie sans lire ni afficher aucun secret : auth `gh` (ou `GH_TOKEN`/`GITHUB_TOKEN`), variables MCP Jenkins (`JENKINS_MCP_URL`, `JENKINS_BASIC_AUTH_BASE64`), présence des 6 skills de base `openspec-*` et accessibilité en écriture de `~/.notebooklm-mcp-cli`.
+Le mode `--runtime` reste séparé du build-time et vérifie sans lire ni afficher aucun secret : auth `gh` (ou `GH_TOKEN`/`GITHUB_TOKEN`), variables MCP Jenkins (`JENKINS_MCP_URL`, `JENKINS_BASIC_AUTH_BASE64`), présence des skills de base `openspec` / `openspec-*` et accessibilité en écriture de `~/.notebooklm-mcp-cli`.
 
 ## Synchronisation inverse (local → dépôt)
 
-`scripts/sync_from_local.sh` vérifie qu'il n'existe dans `~/.gemini/config/{rules,skills,scripts}` que des liens symboliques valides vers `harness-bundle/` (hors les 6 skills `openspec-*` et les exclusions de `.harness-bundle-local.json`) et ré-exporte automatiquement les nouveautés ou surcharges locales :
+`scripts/sync_from_local.sh` vérifie qu'il n'existe dans `~/.gemini/config/{rules,skills,scripts}` que des liens symboliques valides vers `harness-bundle/` (hors les skills de base `openspec` / `openspec-*` et les exclusions de `.harness-bundle-local.json`) et ré-exporte automatiquement les nouveautés ou surcharges locales :
 
 ```bash
 ./scripts/sync_from_local.sh --diff                    # Audit lecture seule (défaut)
@@ -139,7 +139,7 @@ Le mode `--runtime` reste séparé du build-time et vérifie sans lire ni affich
 
 ## Skills tiers verrouillés (`skills-lock.json`)
 
-`skills-lock.json` épingle les skills tiers externes (`ast-grep/agent-skill`, `mattpocock/skills`, `addyosmani/agent-skills`) par **commit SHA exact** et **empreinte SHA-256** (les 6 skills de base `openspec-*` restent gérés par `openspec update`). La restauration s'exécute uniquement via **`git` + `python3`** (zéro dépendance `npx` ou registre npm) :
+`skills-lock.json` épingle les skills tiers externes (`ast-grep/agent-skill`, `mattpocock/skills`, `addyosmani/agent-skills`) par **commit SHA exact** et **empreinte SHA-256** (les skills de base `openspec` / `openspec-*` restent gérés par `openspec update`). La restauration s'exécute uniquement via **`git` + `python3`** (zéro dépendance `npx` ou registre npm) :
 
 ```bash
 ./scripts/sync_third_party_skills.sh --check                    # Audit SHA-256 lecture seule

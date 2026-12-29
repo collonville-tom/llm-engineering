@@ -26,6 +26,7 @@ from typing import Any
 
 MANAGED_SUBDIRS = ("rules", "skills", "scripts")
 OPENSPEC_BASE_SKILLS = {
+    "openspec",
     "openspec-apply-change",
     "openspec-archive-change",
     "openspec-explore",

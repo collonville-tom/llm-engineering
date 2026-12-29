@@ -1,0 +1,20 @@
+schema: spec-driven
+
+context: |
+  Ce dépôt (`llm-engineering/harness-bundle/`) est PUBLIC : zéro secret, token,
+  fichier d'auth ou chemin personnel (`/Users/...`, `/home/...`) ne doit être versionné.
+  Compatibilité stricte : Bash 3.2 (macOS) et Python 3.9+ (stdlib uniquement).
+  Clean Code : fonctions applicatives <= 25 lignes (vérifiées par AST), faible
+  imbrication (<= 3), mono-responsabilité, tests `unittest` hors ligne.
+  Les skills externes (`openspec`, `openspec-*`, `~/.agents/skills/*`) sont immuables :
+  toute personnalisation passe par des surcouches dans `harness-bundle/` ou `config.yaml`.
+
+operations:
+  apply:
+    guidance:
+      - Appliquer les 2 passes Clean Code (fonctionnel + tests verts, puis audit AST <= 25 lignes).
+      - Lancer les tests en mode concis (`python3 -m unittest discover -s tests -q`).
+  archive:
+    guidance:
+      - "STOP si atteint via `openspec-archive-change` : pour tout archivage standard, exécuter `openspec-archive-delivery` (commit, sync implicite, archive, push, PR, revue indépendante, merge `--merge`)."
+      - Ne jamais exécuter l'archivage local brut sans Git/PR sauf demande explicite de l'utilisateur.
