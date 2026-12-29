@@ -1,0 +1,57 @@
+{
+  "schemaVersion": "1.0",
+  "name": "harness-bundle",
+  "description": "Portable consolidation artifact of custom agent rules, skills, scripts, and sanitized templates.",
+  "repository": "collonville-tom/llm-engineering",
+  "bundleDir": "harness-bundle",
+  "rules": [
+    {
+      "name": "harness-bundle-sync.md",
+      "source": "rules/harness-bundle-sync.md"
+    },
+    {
+      "name": "openspec-clean-code.md",
+      "source": "rules/openspec-clean-code.md"
+    },
+    {
+      "name": "openspec-git-workflow.md",
+      "source": "rules/openspec-git-workflow.md"
+    }
+  ],
+  "skills": [
+    {
+      "name": "commit-secret-check",
+      "source": "skills/commit-secret-check"
+    },
+    {
+      "name": "openspec-archive-delivery",
+      "source": "skills/openspec-archive-delivery"
+    },
+    {
+      "name": "pr-independent-reviewer",
+      "source": "skills/pr-independent-reviewer"
+    },
+    {
+      "name": "mentor",
+      "source": "../skills/mentor"
+    }
+  ],
+  "scripts": [
+    {
+      "name": "check_harness_bundle_sync.py",
+      "source": "scripts/check_harness_bundle_sync.py"
+    }
+  ],
+  "templates": [
+    "templates/hooks.template.json",
+    "templates/mcp_config.template.json"
+  ],
+  "excludedFromArtifact": [
+    "hooks.json",
+    "mcp_config.json",
+    "config.json",
+    ".harness-bundle-local.json",
+    "openspec-* (base skills generated and updated by the openspec CLI)",
+    "auth credentials, tokens, cookies, and local caches"
+  ]
+}

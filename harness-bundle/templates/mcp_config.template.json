@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "jenkins": {
+      "url": "${JENKINS_MCP_URL}",
+      "headers": {
+        "Authorization": "Basic ${JENKINS_BASIC_AUTH_BASE64}"
+      }
+    },
+    "notebooklm": {
+      "command": "${HOME}/.local/bin/notebooklm-mcp"
+    }
+  }
+}
