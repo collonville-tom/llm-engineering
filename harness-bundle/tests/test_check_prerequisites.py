@@ -56,6 +56,8 @@ class ManifestContractTests(unittest.TestCase):
     def test_real_manifest_schema_and_safety(self) -> None:
         manifest = cp.load_manifest(BUNDLE_DIR / "manifest.json")
         self.assertEqual(manifest["schemaVersion"], "1.1")
+        self.assertEqual([item["name"] for item in manifest["scripts"]], ["check_harness_bundle_sync.py", "harness.sh"])
+        self.assertTrue(manifest["scripts"][1].get("symlinkOnly"))
         for script_entry in manifest["scripts"]:
             self.assertTrue((BUNDLE_DIR / script_entry["source"]).is_file(), script_entry["source"])
         by_id = {dep["id"]: dep for dep in manifest["dependencies"]}
@@ -261,10 +263,10 @@ class RuntimeAndFormattingTests(unittest.TestCase):
 class WrapperAndInstallerTests(unittest.TestCase):
     def test_wrapper_via_symlink(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            link_path = Path(tmp) / "check_prerequisites.sh"
-            link_path.symlink_to(SCRIPTS_DIR / "check_prerequisites.sh")
+            link_path = Path(tmp) / "harness.sh"
+            link_path.symlink_to(BUNDLE_DIR / "harness.sh")
             proc = subprocess.run(
-                [str(link_path), "--profile", "core", "--json"],
+                [str(link_path), "prereqs", "--profile", "core", "--json"],
                 capture_output=True,
                 text=True,
                 check=False,
@@ -285,7 +287,7 @@ class WrapperAndInstallerTests(unittest.TestCase):
             env = dict(os.environ)
             env["PATH"] = str(bin_dir)
             proc_txt = subprocess.run(
-                [str(bin_dir / "bash"), str(SCRIPTS_DIR / "check_prerequisites.sh")],
+                [str(bin_dir / "bash"), str(BUNDLE_DIR / "harness.sh"), "prereqs"],
                 env=env,
                 capture_output=True,
                 text=True,
@@ -295,7 +297,7 @@ class WrapperAndInstallerTests(unittest.TestCase):
             self.assertIn("python3", proc_txt.stderr)
 
             proc_json = subprocess.run(
-                [str(bin_dir / "bash"), str(SCRIPTS_DIR / "check_prerequisites.sh"), "--json"],
+                [str(bin_dir / "bash"), str(BUNDLE_DIR / "harness.sh"), "prereqs", "--json"],
                 env=env,
                 capture_output=True,
                 text=True,
@@ -306,12 +308,13 @@ class WrapperAndInstallerTests(unittest.TestCase):
             self.assertFalse(payload["ok"])
             self.assertEqual(payload["stage"], "bootstrap")
 
-    def test_install_sh_check_deps_success_and_fail_fast(self) -> None:
+    def test_harness_sh_install_check_deps_success_and_fail_fast(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             target_ok = Path(tmp) / "target-ok"
             proc_ok = subprocess.run(
                 [
-                    str(BUNDLE_DIR / "install.sh"),
+                    str(BUNDLE_DIR / "harness.sh"),
+                    "install",
                     "--mode",
                     "copy",
                     "--check-deps",
@@ -325,7 +328,8 @@ class WrapperAndInstallerTests(unittest.TestCase):
                 check=False,
             )
             self.assertEqual(proc_ok.returncode, 0, proc_ok.stderr)
-            self.assertTrue((target_ok / "scripts" / "check_prerequisites.sh").is_file())
+            self.assertTrue((target_ok / "scripts" / "check_harness_bundle_sync.py").is_file())
+            self.assertFalse((target_ok / "scripts" / "harness.sh").exists())
 
             bad_manifest = Path(tmp) / "bad-manifest.json"
             bad_manifest.write_text(
@@ -349,7 +353,8 @@ class WrapperAndInstallerTests(unittest.TestCase):
             target_fail = Path(tmp) / "target-fail"
             proc_fail = subprocess.run(
                 [
-                    str(BUNDLE_DIR / "install.sh"),
+                    str(BUNDLE_DIR / "harness.sh"),
+                    "install",
                     "--mode",
                     "copy",
                     "--check-deps",

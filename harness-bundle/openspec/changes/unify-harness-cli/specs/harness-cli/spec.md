@@ -102,7 +102,7 @@ La sous-commande `harness.sh prereqs` SHALL exécuter le préflight déclaratif 
 - **AND** en mode `--json`, la sortie est un objet JSON valide contenant `"ok": false`, `"stage": "bootstrap"`, `"missing"` et `"installHint"`
 
 #### Scenario: Relais des options avancées de préflight
-- **WHEN** `harness.sh prereqs` (ou `harness.sh install --check-deps`) est invoqué avec `--profile`, `--os auto|macos|ubuntu`, `--print-install`, `--runtime`, `--strict-warnings`, `--manifest` ou `--json`
+- **WHEN** `harness.sh prereqs` est invoqué avec `--profile`, `--os auto|macos|ubuntu`, `--print-install`, `--runtime`, `--strict-warnings`, `--manifest` ou `--json` (ou `harness.sh install --check-deps` avec `--deps-profile`, `--deps-manifest` ou `--json`, et `harness.sh check --deps` ajoutant `--runtime` et `--strict-warnings`)
 - **THEN** le préflight produit le diagnostic correspondant en lecture seule sans exécuter d'installation silencieuse
 
 ### Requirement: Invariants de portabilité et de sécurité dépôt public

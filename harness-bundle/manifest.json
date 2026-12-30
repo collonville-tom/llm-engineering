@@ -16,6 +16,10 @@
     {
       "name": "openspec-git-workflow.md",
       "source": "rules/openspec-git-workflow.md"
+    },
+    {
+      "name": "subagent-delegation.md",
+      "source": "rules/subagent-delegation.md"
     }
   ],
   "skills": [
@@ -42,28 +46,9 @@
       "source": "scripts/check_harness_bundle_sync.py"
     },
     {
-      "name": "check_prerequisites.sh",
-      "source": "scripts/check_prerequisites.sh"
-    },
-    {
-      "name": "check_prerequisites.py",
-      "source": "scripts/check_prerequisites.py"
-    },
-    {
-      "name": "sync_from_local.sh",
-      "source": "scripts/sync_from_local.sh"
-    },
-    {
-      "name": "sync_from_local.py",
-      "source": "scripts/sync_from_local.py"
-    },
-    {
-      "name": "sync_third_party_skills.sh",
-      "source": "scripts/sync_third_party_skills.sh"
-    },
-    {
-      "name": "sync_third_party_skills.py",
-      "source": "scripts/sync_third_party_skills.py"
+      "name": "harness.sh",
+      "source": "harness.sh",
+      "symlinkOnly": true
     }
   ],
   "skillsLock": "skills-lock.json",
@@ -72,7 +57,7 @@
     "templates/mcp_config.template.json"
   ],
   "dependencyProfiles": {
-    "core": "Minimal prerequisites required by install.sh and guard scripts.",
+    "core": "Minimal prerequisites required by harness.sh and guard scripts.",
     "bundle": "CLI tools required by custom rules, skills, and MCP templates.",
     "toolchain": "V1 developer toolchain validated in llm-engineering#2 Lot 1.",
     "harnesses": "Agent CLI harnesses validated progressively in llm-engineering#2."
