@@ -391,17 +391,25 @@ def check_jenkins_mcp_env(config_dir: Path) -> RuntimeItem:
     )
 
 
-def check_openspec_base_skills(config_dir: Path) -> RuntimeItem:
+def get_openspec_base_skills(manifest: dict[str, Any] | None = None) -> tuple[str, ...]:
+    section = (manifest or {}).get("openspecBaseSkills")
+    if isinstance(section, dict) and isinstance(section.get("skills"), list):
+        return tuple(str(name) for name in section["skills"] if name)
+    return OPENSPEC_BASE_SKILLS
+
+
+def check_openspec_base_skills(config_dir: Path, base_skills: tuple[str, ...] | None = None) -> RuntimeItem:
+    skills = base_skills if base_skills is not None else OPENSPEC_BASE_SKILLS
     skills_dir = config_dir / "skills"
-    total = len(OPENSPEC_BASE_SKILLS)
-    missing = [name for name in OPENSPEC_BASE_SKILLS if not safe_is_dir(skills_dir / name)]
+    total = len(skills)
+    missing = [name for name in skills if not safe_is_dir(skills_dir / name)]
     if not missing:
         return RuntimeItem(id="openspec-base-skills", status="OK", detail=f"{total}/{total} openspec base skills present.")
     return RuntimeItem(
         id="openspec-base-skills",
         status="MISSING",
         detail=f"Missing {len(missing)}/{total} base skills: {', '.join(missing)}.",
-        remediation="Run 'openspec update' to regenerate base skills.",
+        remediation="Run 'harness.sh install --with-openspec-skills'.",
     )
 
 
@@ -417,11 +425,11 @@ def check_notebooklm_storage() -> RuntimeItem:
     )
 
 
-def run_runtime_checks(config_dir: Path) -> list[RuntimeItem]:
+def run_runtime_checks(config_dir: Path, base_skills: tuple[str, ...] | None = None) -> list[RuntimeItem]:
     return [
         check_gh_auth(),
         check_jenkins_mcp_env(config_dir),
-        check_openspec_base_skills(config_dir),
+        check_openspec_base_skills(config_dir, base_skills),
         check_notebooklm_storage(),
     ]
 
@@ -446,7 +454,8 @@ def build_report(args: argparse.Namespace) -> Report:
         if spec.get("profile") in selected
     ]
     config_dir = Path(os.environ.get("GEMINI_CONFIG_DIR", str(Path.home() / ".gemini" / "config")))
-    runtime = run_runtime_checks(config_dir) if args.runtime else []
+    base_skills = get_openspec_base_skills(manifest)
+    runtime = run_runtime_checks(config_dir, base_skills) if args.runtime else []
     warnings = collect_warnings(deps, bundle_dir)
     return Report(
         schema_version=str(manifest.get("schemaVersion", "1.0")),

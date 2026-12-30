@@ -66,6 +66,26 @@ class ManifestContractTests(unittest.TestCase):
         self.assertIn("sha256sum", by_id["checksum"]["alternativeBinaries"])
         self.assertEqual(by_id["gh"]["versionEnv"]["GH_CONFIG_DIR"], "${TMPDIR}")
         self.assertTrue(by_id["notebooklm-mcp-cli"]["toleratePermissionError"])
+        self.assertEqual(by_id["curl"]["profile"], "core")
+        self.assertEqual(by_id["node"]["minVersion"], "24.0.0")
+        self.assertIn("optim", manifest["dependencyProfiles"])
+        self.assertEqual(by_id["rtk"]["pinnedVersion"], "1.0.1")
+        self.assertEqual(by_id["mcporter"]["pinnedVersion"], "0.20.1")
+        self.assertEqual(by_id["neuledge-context"]["pinnedVersion"], "2.0.6")
+        self.assertEqual(by_id["neuledge-context"]["binary"], "context")
+        self.assertIn("dockerfileHint", by_id["uv"])
+        for dep_id in ("node", "uv", "gh", "rtk"):
+            ubuntu_cmd = by_id[dep_id]["install"]["ubuntu"]
+            self.assertIn("sha256sum", ubuntu_cmd)
+            self.assertFalse(ubuntu_cmd.lstrip().startswith(("#", "COPY --from=")))
+        for dep in manifest["dependencies"]:
+            for parent in dep.get("dependsOn") or []:
+                self.assertIn(parent, by_id, f"{dep['id']} dependsOn missing {parent}")
+        os_cfg = manifest["openspecBaseSkills"]
+        self.assertEqual(os_cfg["defaultTools"], ["antigravity-cli", "agents"])
+        self.assertEqual(len(os_cfg["skills"]), 7)
+        self.assertIn("token-optimization-tools.md", [r["name"] for r in manifest["rules"]])
+        self.assertTrue((BUNDLE_DIR / "rules" / "token-optimization-tools.md").is_file())
 
 
 class ProbeBehaviorTests(unittest.TestCase):
@@ -175,6 +195,7 @@ class RuntimeAndFormattingTests(unittest.TestCase):
             by_id = {item.id: item for item in items}
             self.assertEqual(by_id["jenkins-mcp-env"].status, "MISSING")
             self.assertEqual(by_id["openspec-base-skills"].status, "MISSING")
+            self.assertIn("harness.sh install --with-openspec-skills", by_id["openspec-base-skills"].remediation)
 
     def test_runtime_checks_hide_secrets(self) -> None:
         fake_token = "ghp_TESTSECRETVALUE_DO_NOT_LEAK"

@@ -30,12 +30,14 @@ harness-bundle/
 │   ├── openspec-clean-code.md
 │   ├── openspec-git-workflow.md
 │   ├── response-verbosity.md
-│   └── subagent-delegation.md
+│   ├── subagent-delegation.md
+│   └── token-optimization-tools.md
 ├── scripts/
 │   ├── bundle_installer.py
 │   ├── check_harness_bundle_sync.py
 │   ├── check_prerequisites.py
 │   ├── harness_cli.py
+│   ├── install_tools.py
 │   ├── sync_from_local.py
 │   └── sync_third_party_skills.py
 ├── skills/
@@ -49,27 +51,31 @@ harness-bundle/
     ├── test_check_harness_bundle_sync.py
     ├── test_check_prerequisites.py
     ├── test_harness_cli.py
+    ├── test_install_tools.py
     ├── test_sync_from_local.py
     └── test_sync_third_party_skills.py
 ```
 
 | Élément | Rôle |
 |---|---|
-| `manifest.json` | Inventaire déclaratif v1.1 du bundle (`rules`, `skills`, `scripts` avec `symlinkOnly`, `skillsLock`, `templates`, `dependencyProfiles`, `dependencies` et exclusions explicites) — source de vérité unique lue par `harness.sh`. |
-| `skills-lock.json` | Lockfile versionné (schéma v2) épinglant les skills tiers retenus par dépôt, `skillPath`, commit SHA exact et empreinte SHA-256 (zéro métadonnée machine, hors les skills de base `openspec` / `openspec-*`). |
-| `harness.sh` | Point d'entrée CLI unique (Bash 3.2, bootstrap pur Bash) exposant `install`, `sync`, `check` et `prereqs` avec défauts 100 % hors ligne et aide `--help` par sous-commande. |
+| `manifest.json` | Inventaire déclaratif v1.1 du bundle (`rules`, `skills`, `scripts` avec `symlinkOnly`, `skillsLock`, `openspecBaseSkills`, `templates`, `dependencyProfiles`, `dependencies` avec `dependsOn` et exclusions explicites) — source de vérité unique lue par `harness.sh`. |
+| `skills-lock.json` | Lockfile versionné (schéma v2) épinglant les **33 skills tiers** retenus par dépôt, `skillPath`, commit SHA exact et empreinte SHA-256 (incluant `ponytail` et `ponytail-audit`, hors skills de base `openspec` / `openspec-*`). |
+| `harness.sh` | Point d'entrée CLI unique (Bash 3.2, bootstrap pur Bash) exposant `install`, `sync`, `check`, `prereqs` et `install-tools` avec défauts 100 % hors ligne et aide `--help` par sous-commande. |
 | `rules/harness-bundle-sync.md` | Règle globale imposant de synchroniser `harness-bundle/` via `harness.sh` (`sync`, `check`, `install`). |
 | `rules/openspec-clean-code.md` | Règle globale Clean Code & Clean Architecture appliquée aux workflows OpenSpec (`propose`, `update`, `apply`). |
 | `rules/openspec-git-workflow.md` | Règle globale de workflow Git/GitHub, sobriété tokens et synchronisation GitHub Projects V2. |
 | `rules/response-verbosity.md` | Règle globale définissant l'échelle de verbosité ajustable (`V0`–`V3`) à iso-information, avec défauts par rôle d'agent (`V0` sous-agents, `V1` principal/dev, `V2` `mentor`). |
 | `rules/subagent-delegation.md` | Règle globale imposant la délégation par défaut aux sous-agents (`invoke_subagent` / `run_workflow`) avec choix du modèle et isolation d'écriture. |
+| `rules/token-optimization-tools.md` | Règle globale (`always_on`) encadrant l'usage de `rtk` (`git`/`rg`/tests + `rtk recall <id>`), `mcporter` (pas de `--schema` massif, TLS via `NODE_EXTRA_CA_CERTS`), `Neuledge Context` (`> 50 sections`, limite `.txt` Django) et `Ponytail` / `ponytail-audit` à la demande. |
 | `scripts/bundle_installer.py` | Moteur stdlib de déploiement et de vérification (`symlink`/`copy`, filtrage partagé `symlinkOnly`, sauvegardes datées, `dry-run`). |
-| `scripts/harness_cli.py` | Orchestrateur CLI Python (`install`, `sync`, `check`) assurant les défauts hors ligne et l'agrégation en un unique objet JSON valide (`--json`). |
+| `scripts/harness_cli.py` | Orchestrateur CLI Python (`install` avec `--with-openspec-skills`, `sync`, `check`) assurant les défauts hors ligne et l'agrégation en un unique objet JSON valide (`--json`). |
+| `scripts/install_tools.py` | Moteur interne de planification, tri topologique `dependsOn`, génération de script Dockerfile (`--emit-script`) et installation opt-in (`--apply`) des outils déclarés dans `manifest.json`. |
 | `scripts/check_harness_bundle_sync.py` | Contrôleur CLI (`--check`) et hook Antigravity (`--hook`, `PreToolUse` + `Stop`) bloquant l'édition hors bundle et orientant vers `harness.sh`. |
 | `scripts/check_prerequisites.py` | Moteur générique stdlib lisant `manifest.json` v1.1 (profils, versions, pièges terrain, mode `--runtime`, sorties table / `--json` / `--print-install`). |
 | `scripts/sync_from_local.py` | Audit et export sécurisé (local → dépôt) avec contrôle anti-secrets (`commit-secret-check`), anti-chemins personnels et assainissement des templates. |
 | `scripts/sync_third_party_skills.py` | Moteur `git` + `python3` stdlib (`--capture`, `--check`, `--install`, `--prune`, `--dry-run`, `--json`) avec checkout commit SHA exact et contrôle SHA-256. |
-| `tests/test_harness_cli.py` | Suite `unittest` couvrant `bundle_installer.py`, `harness_cli.py` et `harness.sh` (symlink invocation, défauts hors ligne, `symlinkOnly`, bootstrap, JSON agrégé). |
+| `tests/test_harness_cli.py` | Suite `unittest` couvrant `bundle_installer.py`, `harness_cli.py` (incluant `--with-openspec-skills`) et `harness.sh` (symlink invocation, défauts hors ligne, `symlinkOnly`, bootstrap, JSON agrégé). |
+| `tests/test_install_tools.py` | Suite `unittest` hors ligne couvrant la caractérisation `commit-secret-check` sur `rtk git commit`, le tri topologique `dependsOn`, `--dry-run`, `--emit-script`, `--apply` et les erreurs `rc=2`. |
 | `tests/test_check_harness_bundle_sync.py` | Suite `unittest` couvrant le verrou d'immutabilité `PreToolUse`, le hook `Stop` et les messages de remédiation `harness.sh`. |
 | `tests/test_check_prerequisites.py` | Suite `unittest` couvrant le parsing de versions, les profils, les pièges CLI/runtime, `harness.sh prereqs` et `harness.sh install --check-deps`. |
 | `tests/test_sync_from_local.py` | Suite `unittest` couvrant `--diff`, `--apply`, blocage anti-secrets/chemins personnels, symlinks externes/manquants, templates assainis et `harness.sh sync`/`check`. |
@@ -106,7 +112,7 @@ Pour exempter un hook ou serveur MCP strictement local sur une machine, créer `
 ## Séparation du cycle de vie
 
 - **Versionné dans `harness-bundle/`** : règles, skills personnalisés, scripts de garde-fou/CLI et templates assainis.
-- **Hors bundle (générés par CLI)** : les skills de base `openspec` / `openspec-*`, gérés et régénérés par `openspec update`.
+- **Hors bundle (générés par CLI)** : les skills de base `openspec` / `openspec-*`, régénérés à la demande via `harness.sh install --with-openspec-skills` (ou `--all`, qui exécute `openspec init --scope global` dans un répertoire temporaire isolé).
 - **Hors Git (locaux / runtime)** : `hooks.json`, `mcp_config.json`, `config.json`, `.harness-bundle-local.json`, identifiants, sessions et caches.
 
 ## Préflight des dépendances (`harness.sh prereqs`)
@@ -116,10 +122,11 @@ Pour exempter un hook ou serveur MCP strictement local sur une machine, créer `
 ### Profils disponibles
 | Profil | Usage |
 |---|---|
-| `core` | Prérequis minimaux pour `harness.sh` et les scripts de garde-fou (`bash`, utilitaires POSIX, `shasum`/`sha256sum`, `git`, `python3`). |
+| `core` | Prérequis minimaux pour `harness.sh` et les téléchargements vérifiés (`bash`, utilitaires POSIX, `shasum`/`sha256sum`, `curl`/`tar`/`ca-certificates`, `git`, `python3`). |
+| `toolchain` | Socle dev V1 validé dans `llm-engineering#2` Lot 1 (`node >= 24`, `npm`/`npx`, `uv`/`uvx`, Python 3.11 via `uv`, `rg`, `ast-grep`). |
 | `bundle` | Outils requis par les rules, skills et templates (`openspec`, `gh`, `jq`, `nlm`/`notebooklm-mcp`). |
-| `toolchain` | Socle dev V1 validé dans `llm-engineering#2` Lot 1 (`node`, `npm`/`npx`, `uv`/`uvx`, Python 3.11 via `uv`, `rg`, `ast-grep`). |
-| `harnesses` | Harnais CLI validés progressivement (`copilot`, puis ajouts dans `manifest.json` au fil de `#2`). |
+| `optim` | Outils d'économie de tokens validés dans `llm-engineering#3` (`rtk 1.0.1`, `mcporter 0.20.1`, `neuledge-context 2.0.6` / binaire `context`). |
+| `harnesses` | Harnais CLI validés progressivement (`copilot`, puis ajouts dans `manifest.json` au fil de `#2` — `opencode` reste suivi dans `#2` Lot 2). |
 
 ### Exemples d'utilisation
 ```bash
@@ -132,6 +139,32 @@ Pour exempter un hook ou serveur MCP strictement local sur une machine, créer `
 ```
 
 Le mode `--runtime` reste séparé du build-time et vérifie sans lire ni afficher aucun secret : auth `gh` (ou `GH_TOKEN`/`GITHUB_TOKEN`), variables MCP Jenkins (`JENKINS_MCP_URL`, `JENKINS_BASIC_AUTH_BASE64`), présence des skills de base `openspec` / `openspec-*` et accessibilité en écriture de `~/.notebooklm-mcp-cli`.
+
+## Installation des outils & Dockerfile (`harness.sh install-tools`)
+
+`./harness.sh install-tools` consomme `manifest.json`, ordonne les dépendances par tri topologique stable via `dependsOn` (`core` → `toolchain` → `bundle` → `optim` → `harnesses`), et fonctionne en **lecture seule (`--dry-run`) par défaut**.
+
+> **Prérequis Node.js** : `node.minVersion` est relevé à `24.0.0` (exigé par `mcporter 0.20.1`). Sur Ubuntu/Linux vierge, `node`, `uv`, `gh` et `rtk` utilisent des archives officielles vérifiées par `sha256sum -c` (`dockerfileHint` multi-stage conservé sur `uv`).
+
+```bash
+./harness.sh install-tools --profile optim                                # Dry-run (défaut)
+./harness.sh install-tools --profile optim --apply                        # Installe manquants + préflight
+./harness.sh install-tools --profile optim --os ubuntu --emit-script      # Script Dockerfile
+./harness.sh install-tools --profile all --os ubuntu --emit-script        # Socle complet Linux
+```
+
+Exemple de consommation dans un `Dockerfile` Ubuntu :
+```dockerfile
+RUN --mount=type=bind,source=harness-bundle,target=/tmp/hb \
+    /tmp/hb/harness.sh install-tools --profile core,toolchain,bundle,optim --os ubuntu --emit-script \
+    | bash -euo pipefail
+```
+
+### Reconstruction complète depuis une machine vierge (macOS ou WSL Ubuntu)
+```bash
+./harness.sh install-tools --profile core,toolchain,bundle,optim --apply
+./harness.sh install --all
+```
 
 ## Synchronisation inverse (`harness.sh sync`)
 
@@ -161,8 +194,9 @@ Le mode `--runtime` reste séparé du build-time et vérifie sans lire ni affich
 ./harness.sh install                            # Bundle seul (manifest.json) en symlinks
 ./harness.sh install --dry-run                  # Simule les actions sans rien modifier
 ./harness.sh install --replace                  # Sauvegarde un fichier/dossier non-symlink avant remplacement
-./harness.sh install --with-skills              # Déploie le bundle + restaure les skills tiers verrouillés
-./harness.sh install --all                      # Active --check-deps + --with-skills
+./harness.sh install --with-skills              # Déploie le bundle + restaure les 33 skills tiers verrouillés
+./harness.sh install --with-openspec-skills     # Régénère les 7 skills globaux OpenSpec en répertoire temporaire isolé
+./harness.sh install --all                      # Active --check-deps + --with-skills + --with-openspec-skills
 ./harness.sh check                              # Audit global hors ligne (bundle + garde-fou + skills SHA-256)
 ./harness.sh check --deps --json                # Audit complet avec préflight en un unique JSON valide
 ```
@@ -173,7 +207,7 @@ Le mode `--runtime` reste séparé du build-time et vérifie sans lire ni affich
 ./harness.sh check --mode copy --target /path/to/.gemini/config --no-skills
 ```
 
-> Les skills tiers épinglés dans `skills-lock.json` (schéma v2, `ast-grep/agent-skill`, `mattpocock/skills`, `addyosmani/agent-skills`) sont restaurés uniquement via `git` + `python3` stdlib (zéro dépendance `npx`). Option `--prune-skills` disponible avec `install --with-skills`.
+> Les 33 skills tiers épinglés dans `skills-lock.json` (schéma v2, `ast-grep/agent-skill`, `mattpocock/skills`, `addyosmani/agent-skills`, `DietrichGebert/ponytail` : `ponytail` + `ponytail-audit` sans `ponytail-review`) sont restaurés uniquement via `git` + `python3` stdlib (zéro dépendance `npx`). Options `--prune-skills` (avec `--with-skills`) et `--openspec-tools` (avec `--with-openspec-skills`, défaut `antigravity-cli,agents`).
 
 ## Suivi des évolutions
 

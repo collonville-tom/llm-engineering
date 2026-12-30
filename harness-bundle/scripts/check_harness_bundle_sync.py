@@ -68,11 +68,20 @@ def check_manifest_entries(manifest: dict[str, Any]) -> tuple[list[str], dict[st
     return drift, expected
 
 
+def get_openspec_base_skills(manifest: dict[str, Any] | None = None) -> set[str]:
+    section = (manifest or {}).get("openspecBaseSkills")
+    if isinstance(section, dict) and isinstance(section.get("skills"), list):
+        return {str(name) for name in section["skills"] if name}
+    return OPENSPEC_BASE_SKILLS
+
+
 def check_unmanaged_entries(
     expected: dict[str, set[str]],
     exclusions: dict[str, set[str]],
+    base_skills: set[str] | None = None,
 ) -> list[str]:
     labels = {"rules": "règle non gérée", "skills": "skill non géré", "scripts": "script non géré"}
+    skills_allow = base_skills if base_skills is not None else OPENSPEC_BASE_SKILLS
     drift: list[str] = []
     for sub in MANAGED_SUBDIRS:
         sub_dir = CONFIG_DIR / sub
@@ -81,7 +90,7 @@ def check_unmanaged_entries(
         for entry in sorted(sub_dir.iterdir()):
             if entry.name.startswith(".") or entry.name in exclusions[sub]:
                 continue
-            if sub == "skills" and entry.name in OPENSPEC_BASE_SKILLS:
+            if sub == "skills" and entry.name in skills_allow:
                 continue
             if entry.name not in expected[sub]:
                 drift.append(f"{labels[sub]} : {sub}/{entry.name}")
@@ -107,7 +116,7 @@ def collect_drift() -> list[str]:
     manifest = load_json(MANIFEST_PATH)
     exclusions = load_exclusions()
     drift, expected = check_manifest_entries(manifest)
-    drift.extend(check_unmanaged_entries(expected, exclusions))
+    drift.extend(check_unmanaged_entries(expected, exclusions, get_openspec_base_skills(manifest)))
     drift.extend(check_template_keys(exclusions["hooks"], exclusions["mcps"]))
     return drift
 
@@ -141,13 +150,18 @@ def check_immutable_skill_target(target: Path) -> dict[str, Any] | None:
         return None
 
 
-def check_managed_subdir_target(target: Path, sub: str) -> dict[str, Any] | None:
+def check_managed_subdir_target(
+    target: Path,
+    sub: str,
+    base_skills: set[str] | None = None,
+) -> dict[str, Any] | None:
+    skills_allow = base_skills if base_skills is not None else OPENSPEC_BASE_SKILLS
     sub_root = CONFIG_DIR / sub
     try:
         rel = target.relative_to(sub_root)
     except ValueError:
         return None
-    if sub == "skills" and rel.parts and rel.parts[0] in OPENSPEC_BASE_SKILLS:
+    if sub == "skills" and rel.parts and rel.parts[0] in skills_allow:
         return deny_response(
             "Les skills de base générés par la CLI openspec sont en lecture seule : "
             "ne jamais les éditer (utiliser une règle/surcouche dans harness-bundle/ "
@@ -171,8 +185,9 @@ def handle_pre_tool_use(payload: dict[str, Any]) -> dict[str, Any]:
     immutable = check_immutable_skill_target(target)
     if immutable is not None:
         return immutable
+    base_skills = get_openspec_base_skills(load_json(MANIFEST_PATH))
     for sub in MANAGED_SUBDIRS:
-        verdict = check_managed_subdir_target(target, sub)
+        verdict = check_managed_subdir_target(target, sub, base_skills)
         if verdict is not None:
             return verdict
     return {}

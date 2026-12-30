@@ -61,7 +61,10 @@ class HashAndLockContractTests(unittest.TestCase):
         raw_text = lock_path.read_text(encoding="utf-8")
         data = json.loads(raw_text)
         self.assertEqual(data["version"], 2)
-        self.assertEqual(len(data["skills"]), 31)
+        self.assertEqual(len(data["skills"]), 33)
+        self.assertIn("ponytail", data["skills"])
+        self.assertIn("ponytail-audit", data["skills"])
+        self.assertNotIn("ponytail-review", data["skills"])
         self.assertNotIn("installedAt", raw_text)
         self.assertNotIn("lastSelectedAgents", raw_text)
         self.assertNotIn("/Us" + "ers/", raw_text)
@@ -237,7 +240,7 @@ class CaptureAndInstallTests(unittest.TestCase):
             )
             self.assertEqual(proc.returncode, 1)
             payload = json.loads(proc.stdout)
-            self.assertEqual(payload["skills"]["count"], 31)
+            self.assertEqual(payload["skills"]["count"], 33)
 
             inst = subprocess.run(
                 [
@@ -259,7 +262,7 @@ class CaptureAndInstallTests(unittest.TestCase):
             )
             inst_payload = json.loads(inst.stdout)
             self.assertTrue(inst_payload["bundle"]["ok"])
-            self.assertEqual(inst_payload["skills"]["count"], 31)
+            self.assertEqual(inst_payload["skills"]["count"], 33)
             if inst.returncode != 0:
                 self.assertIn("FETCH_ERROR", inst.stdout)
 

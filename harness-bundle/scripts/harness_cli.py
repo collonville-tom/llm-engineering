@@ -12,8 +12,10 @@ import argparse
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
+import tempfile
 from typing import Any
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -155,13 +157,50 @@ def _emit_install_text(payload: dict[str, Any]) -> None:
         print(f"  BACKUP_DIR: {payload['bundle']['backupDir']}")
     if "skills" in payload:
         _print_section_text("SKILLS", payload["skills"])
+    if "openspecSkills" in payload:
+        os_data = payload["openspecSkills"]
+        print(f"[OPENSPEC_SKILLS] ok={os_data.get('ok', False)} status={os_data.get('status', '')} ({os_data.get('detail', '')})")
+
+
+def _load_openspec_cfg(bundle_dir: Path) -> dict[str, Any]:
+    manifest_path = bundle_dir / "manifest.json"
+    if not manifest_path.is_file():
+        return {}
+    section = json.loads(manifest_path.read_text(encoding="utf-8")).get("openspecBaseSkills")
+    return section if isinstance(section, dict) else {}
+
+
+def _resolve_openspec_tools(bundle_dir: Path, override: str | None) -> tuple[str, list[str]]:
+    cfg = _load_openspec_cfg(bundle_dir)
+    cli_name = str(cfg.get("cli", "openspec")).strip() or "openspec"
+    raw = override if override is not None else ",".join(cfg.get("defaultTools") or ["antigravity-cli", "agents"])
+    tools = [item.strip() for item in raw.split(",") if item.strip()]
+    if not tools:
+        raise ValueError("Empty --openspec-tools value.")
+    return cli_name, tools
+
+
+def _install_openspec_skills(bundle_dir: Path, override: str | None, dry_run: bool) -> tuple[int, dict[str, Any]]:
+    cli_name, tools = _resolve_openspec_tools(bundle_dir, override)
+    cli_bin = shutil.which(cli_name)
+    if not cli_bin:
+        return 1, {"ok": False, "status": "MISSING", "tools": tools, "detail": f"binary '{cli_name}' not found"}
+    if dry_run:
+        return 0, {"ok": True, "status": "WOULD_INSTALL", "tools": tools, "detail": f"tools={','.join(tools)}"}
+    env = dict(os.environ)
+    env["OPENSPEC_TELEMETRY"] = "0"
+    with tempfile.TemporaryDirectory(prefix="hb-openspec-init-") as tmpd:
+        cmd = [cli_bin, "init", "--scope", "global", "--tools", ",".join(tools), "--force", "--no-animation", tmpd]
+        proc = subprocess.run(cmd, capture_output=True, text=True, env=env, check=False)
+    ok = proc.returncode == 0
+    detail = f"initialized for {','.join(tools)}" if ok else (proc.stderr or proc.stdout).strip()[:300]
+    return (0 if ok else 1), {"ok": ok, "status": "INSTALLED" if ok else "FAILED", "tools": tools, "detail": detail}
 
 
 def _handle_install(args: argparse.Namespace) -> int:
     bundle_dir = Path(args.bundle_dir).resolve()
     scripts = bundle_dir / "scripts"
     check_deps = bool(args.check_deps or args.all)
-    with_skills = bool(args.with_skills or args.all)
     payload: dict[str, Any] = {"ok": False, "mode": args.mode, "dryRun": bool(args.dry_run)}
     codes: list[int] = []
     if check_deps:
@@ -172,31 +211,37 @@ def _handle_install(args: argparse.Namespace) -> int:
         if dep_rc != 0:
             payload["bundle"] = {"ok": False, "skipped": True, "items": []}
             return _finish_output(payload, args.json, _emit_install_text, dep_rc)
-    return _run_install_steps(args, bundle_dir, with_skills, payload, codes)
+    return _run_install_steps(args, bundle_dir, payload, codes)
+
+
+def _run_skills_step(args: argparse.Namespace, bundle_dir: Path) -> tuple[int, dict[str, Any]]:
+    skills_target = str(Path(args.skills_target).expanduser())
+    s_args = _build_skills_args(bundle_dir, "--install", skills_target, args.skills_lockfile)
+    if args.dry_run:
+        s_args.append("--dry-run")
+    if args.prune_skills:
+        s_args.append("--prune")
+    return _run_json_engine(bundle_dir / "scripts" / "sync_third_party_skills.py", s_args)
 
 
 def _run_install_steps(
     args: argparse.Namespace,
     bundle_dir: Path,
-    with_skills: bool,
     payload: dict[str, Any],
     codes: list[int],
 ) -> int:
     action = "dry-run" if args.dry_run else "install"
-    target = Path(args.target).expanduser()
-    skills_target = str(Path(args.skills_target).expanduser())
-    report = bi.run_bundle_action(bundle_dir, target, args.mode, action, bool(args.replace))
+    report = bi.run_bundle_action(bundle_dir, Path(args.target).expanduser(), args.mode, action, bool(args.replace))
     payload["bundle"] = bi.report_to_dict(report)
     codes.append(1 if report.failed else 0)
-    if with_skills:
-        s_args = _build_skills_args(bundle_dir, "--install", skills_target, args.skills_lockfile)
-        if args.dry_run:
-            s_args.append("--dry-run")
-        if args.prune_skills:
-            s_args.append("--prune")
-        s_rc, s_data = _run_json_engine(bundle_dir / "scripts" / "sync_third_party_skills.py", s_args)
+    if args.with_skills or args.all:
+        s_rc, s_data = _run_skills_step(args, bundle_dir)
         payload["skills"] = s_data
         codes.append(s_rc)
+    if args.with_openspec_skills or args.all:
+        o_rc, o_data = _install_openspec_skills(bundle_dir, args.openspec_tools, bool(args.dry_run))
+        payload["openspecSkills"] = o_data
+        codes.append(o_rc)
     final_rc = _combined_rc(codes)
     payload["ok"] = final_rc == 0
     return _finish_output(payload, args.json, _emit_install_text, final_rc)
@@ -305,7 +350,9 @@ def _add_install_parser(subparsers: Any) -> None:
     p.add_argument("--deps-profile", default="core,bundle", help="Comma-separated profiles or 'all' (default: core,bundle).")
     p.add_argument("--deps-manifest", help="Alternate manifest.json for prerequisite checks.")
     p.add_argument("--with-skills", action="store_true", help="Restore pinned third-party skills via git.")
-    p.add_argument("--all", action="store_true", help="Enable both --check-deps and --with-skills.")
+    p.add_argument("--with-openspec-skills", action="store_true", help="Regenerate global OpenSpec base skills via openspec CLI.")
+    p.add_argument("--openspec-tools", help="Comma-separated tool IDs for --with-openspec-skills (default from manifest).")
+    p.add_argument("--all", action="store_true", help="Enable --check-deps, --with-skills, and --with-openspec-skills.")
     p.add_argument("--skills-target", default=_default_skills_target(), help="Target directory for third-party skills.")
     p.add_argument("--skills-lockfile", help="Path to skills-lock.json.")
     p.add_argument("--prune-skills", action="store_true", help="Remove unlocked third-party skills (keeps openspec-*).")
