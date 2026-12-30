@@ -18,6 +18,7 @@ Aujourd'hui, `harness-bundle/` expose quatre scripts shell distincts aux options
 - **BREAKING** : suppression directe de `install.sh` (aucun Dockerfile ne le consomme encore, pas d'alias mince) et des 3 wrappers redondants (`scripts/check_prerequisites.sh`, `scripts/sync_from_local.sh`, `scripts/sync_third_party_skills.sh`).
 - **BREAKING** : réduction de la projection `manifest.json["scripts"]` de 7 à 2 entrées (`check_harness_bundle_sync.py` en `symlink` + `copy`, et `harness.sh` avec `symlinkOnly: true`, exclu en `--mode copy`). Les 3 moteurs Python internes restent dans `harness-bundle/scripts/` hors projection locale.
 - Ajout des modules internes `scripts/bundle_installer.py` et `scripts/harness_cli.py` pour isoler l'orchestration CLI et le déploiement piloté par `manifest.json`.
+- Absorption demandée dans ce change `#8` : ajout de la règle globale `rules/subagent-delegation.md` (déclarée dans `manifest.json["rules"]`, documentée dans `README.md` et projetée dans `~/.gemini/config/rules/`).
 - Mise à jour des références (`manifest.json`, `README.md`, `rules/harness-bundle-sync.md`, messages de remédiation de `scripts/check_harness_bundle_sync.py`, action `verify-bundle-quality` de `openspec/config.yaml`) et nettoyage des 6 anciens symlinks devenus obsolètes dans `~/.gemini/config/scripts/`.
 - Adaptation et enrichissement de la suite de tests `unittest` hors ligne (dont tests de caractérisation préalables).
 
@@ -33,7 +34,7 @@ Aujourd'hui, `harness-bundle/` expose quatre scripts shell distincts aux options
 ## Impact
 
 - **Fichiers supprimés** : `install.sh`, `scripts/check_prerequisites.sh`, `scripts/sync_from_local.sh`, `scripts/sync_third_party_skills.sh`.
-- **Fichiers créés** : `harness.sh`, `scripts/harness_cli.py`, `scripts/bundle_installer.py`, `tests/test_harness_cli.py`.
+- **Fichiers créés** : `harness.sh`, `scripts/harness_cli.py`, `scripts/bundle_installer.py`, `rules/subagent-delegation.md`, `tests/test_harness_cli.py`.
 - **Fichiers modifiés** : `manifest.json`, `README.md`, `rules/harness-bundle-sync.md`, `scripts/check_harness_bundle_sync.py`, `openspec/config.yaml`, `tests/test_check_prerequisites.py`, `tests/test_sync_from_local.py`, `tests/test_sync_third_party_skills.py`, `tests/test_check_harness_bundle_sync.py`.
 - **Poste local** : bascule vers `~/.gemini/config/scripts/{check_harness_bundle_sync.py,harness.sh}` et suppression des 6 symlinks obsolètes.
 - **Dépendances** : aucune nouvelle dépendance externe (Bash 3.2, coreutils POSIX, `git`, Python 3.9+ stdlib uniquement ; aucune dépendance `npx`). Le format `skills-lock.json` v2 reste inchangé.

@@ -47,3 +47,11 @@ La refonte de la CLI et de `manifest.json` SHALL préserver l'immutabilité abso
 - **WHEN** le garde-fou `PreToolUse` reçoit une tentative d'édition sur un skill `openspec`, `openspec-*` ou sous `~/.agents/skills/`
 - **THEN** l'opération est refusée (`"decision": "deny"`)
 - **AND** `skills-lock.json` conserve son schéma v2 et ses 31 entrées épinglées inchangées
+
+### Requirement: Déclaration et projection de la règle globale de délégation par sous-agents
+Le dépôt `harness-bundle/` SHALL inclure et déclarer dans `manifest.json` (`rules`) la règle globale `rules/subagent-delegation.md`, la documenter dans `README.md` et la projeter via `harness.sh install` dans `~/.gemini/config/rules/` sans introduire de secret ni de chemin absolu personnel.
+
+#### Scenario: Déclaration et projection locale de `subagent-delegation.md`
+- **WHEN** `harness.sh install --mode symlink` et `harness.sh check` sont exécutés sur un poste de développement
+- **THEN** `rules/subagent-delegation.md` est déclarée dans `manifest.json["rules"]`, documentée dans `README.md` et liée dans `~/.gemini/config/rules/subagent-delegation.md`
+- **AND** aucun secret ni chemin absolu personnel (`/Users/<user>/`, `/home/<user>/`) n'y figure

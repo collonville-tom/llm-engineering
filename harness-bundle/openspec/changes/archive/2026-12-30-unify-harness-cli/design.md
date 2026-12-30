@@ -106,6 +106,7 @@ Règles d'orchestration :
 - **`skills-lock.json`** : inchangé (schéma v2, 31 entrées).
 - **`README.md`** : arborescence, tableaux et exemples migrés vers `./harness.sh {install,sync,check,prereqs}`.
 - **`rules/harness-bundle-sync.md`** : références migrées vers `harness.sh` (avec mention de l'invocation portable `~/.gemini/config/scripts/harness.sh`).
+- **`rules/subagent-delegation.md`** *(absorption demandée dans `#8`)* : règle globale de délégation par sous-agents déclarée dans `manifest.json["rules"]`, documentée dans `README.md` et projetée dans `~/.gemini/config/rules/`.
 - **`scripts/check_harness_bundle_sync.py`** : messages `deny_response`, `handle_stop` et `run_check` mis à jour vers `harness.sh sync --diff/--apply` et `harness.sh check`.
 - **`openspec/config.yaml`** : étape 4 de `lifecycle.actions.verify-bundle-quality` mise à jour vers `./harness.sh check` et `./harness.sh sync --diff` (sans modifier les skills externes).
 - **Portabilité macOS / Ubuntu 26.04** : aucune fonctionnalité Bash 4+ (`mapfile`, tableaux associatifs, `${var,,}`) ; `readlink` sans `-f` (boucle portable) ; `shasum`/`sha256sum` inchangés ; `python3` stdlib 3.9+ uniquement.
