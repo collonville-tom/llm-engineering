@@ -29,6 +29,7 @@ harness-bundle/
 │   ├── harness-bundle-sync.md
 │   ├── openspec-clean-code.md
 │   ├── openspec-git-workflow.md
+│   ├── response-verbosity.md
 │   └── subagent-delegation.md
 ├── scripts/
 │   ├── bundle_installer.py
@@ -60,6 +61,7 @@ harness-bundle/
 | `rules/harness-bundle-sync.md` | Règle globale imposant de synchroniser `harness-bundle/` via `harness.sh` (`sync`, `check`, `install`). |
 | `rules/openspec-clean-code.md` | Règle globale Clean Code & Clean Architecture appliquée aux workflows OpenSpec (`propose`, `update`, `apply`). |
 | `rules/openspec-git-workflow.md` | Règle globale de workflow Git/GitHub, sobriété tokens et synchronisation GitHub Projects V2. |
+| `rules/response-verbosity.md` | Règle globale définissant l'échelle de verbosité ajustable (`V0`–`V3`) à iso-information, avec défauts par rôle d'agent (`V0` sous-agents, `V1` principal/dev, `V2` `mentor`). |
 | `rules/subagent-delegation.md` | Règle globale imposant la délégation par défaut aux sous-agents (`invoke_subagent` / `run_workflow`) avec choix du modèle et isolation d'écriture. |
 | `scripts/bundle_installer.py` | Moteur stdlib de déploiement et de vérification (`symlink`/`copy`, filtrage partagé `symlinkOnly`, sauvegardes datées, `dry-run`). |
 | `scripts/harness_cli.py` | Orchestrateur CLI Python (`install`, `sync`, `check`) assurant les défauts hors ligne et l'agrégation en un unique objet JSON valide (`--json`). |
