@@ -14,6 +14,7 @@ Si une tâche ou sous-tâche peut être déléguée proprement à un ou plusieur
 - **Sobriété des quotas** : utiliser `flash` / `flash_lite` pour les recherches simples, vérifications mécaniques ou revues bornées ; conserver `inherit` pour l'architecture et l'implémentation complexe.
 - **Sécurité d'écriture** : ne jamais lancer deux sous-agents en écriture sur les mêmes fichiers ; utiliser `workspace: "share"` / `"branch"` ou des périmètres de fichiers strictement disjoints.
 - **Réutilisation** : pour prolonger un travail déjà engagé par un sous-agent, le relancer via `send_message` plutôt que d'en créer un nouveau.
+- **Verbosité des sous-agents** : appliquer par défaut le cran `V0` Minimal de `response-verbosity.md` dans les retours `agent → agent` (faits, chemins, erreurs et verdicts bruts, zéro enrobage humain, iso-information).
 
 ## Exceptions (garder en direct)
 - Actions triviales ou très courtes (1–2 fichiers, édition localisée, commande unique) où le surcoût de lancement dépasse le gain.

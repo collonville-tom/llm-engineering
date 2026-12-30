@@ -18,6 +18,10 @@
       "source": "rules/openspec-git-workflow.md"
     },
     {
+      "name": "response-verbosity.md",
+      "source": "rules/response-verbosity.md"
+    },
+    {
       "name": "subagent-delegation.md",
       "source": "rules/subagent-delegation.md"
     }
