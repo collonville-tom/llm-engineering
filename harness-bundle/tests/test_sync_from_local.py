@@ -30,16 +30,17 @@ def create_fixture_workspace(tmp: str) -> tuple[Path, Path]:
     for rel in ("rules", "skills", "scripts"):
         (local_cfg / rel).mkdir(parents=True)
 
-    # Copy the real secret scanner and install.sh into the fixture bundle.
+    # Copy the real secret scanner, harness.sh, and Python engines into the fixture bundle.
     scanner_dst = bundle / "skills" / "commit-secret-check" / "scripts" / "check_staged_secrets.py"
     scanner_dst.parent.mkdir(parents=True)
     shutil.copy2(
         REAL_BUNDLE_DIR / "skills" / "commit-secret-check" / "scripts" / "check_staged_secrets.py",
         scanner_dst,
     )
-    shutil.copy2(REAL_BUNDLE_DIR / "install.sh", bundle / "install.sh")
-    shutil.copy2(REAL_SCRIPTS_DIR / "sync_from_local.sh", bundle / "scripts" / "sync_from_local.sh")
-    shutil.copy2(REAL_SCRIPTS_DIR / "sync_from_local.py", bundle / "scripts" / "sync_from_local.py")
+    shutil.copy2(REAL_BUNDLE_DIR / "harness.sh", bundle / "harness.sh")
+    (bundle / "harness.sh").chmod(0o755)
+    for name in ("bundle_installer.py", "harness_cli.py", "sync_from_local.py"):
+        shutil.copy2(REAL_SCRIPTS_DIR / name, bundle / "scripts" / name)
 
     (bundle / "rules" / "base.md").write_text("# Base rule\n", encoding="utf-8")
     (bundle / "templates" / "hooks.template.json").write_text("{}\n", encoding="utf-8")
@@ -51,8 +52,7 @@ def create_fixture_workspace(tmp: str) -> tuple[Path, Path]:
             {"name": "commit-secret-check", "source": "skills/commit-secret-check"}
         ],
         "scripts": [
-            {"name": "sync_from_local.sh", "source": "scripts/sync_from_local.sh"},
-            {"name": "sync_from_local.py", "source": "scripts/sync_from_local.py"},
+            {"name": "harness.sh", "source": "harness.sh", "symlinkOnly": True},
         ],
         "templates": [
             "templates/hooks.template.json",
@@ -66,12 +66,7 @@ def create_fixture_workspace(tmp: str) -> tuple[Path, Path]:
     (local_cfg / "skills" / "commit-secret-check").symlink_to(
         (bundle / "skills" / "commit-secret-check").resolve()
     )
-    (local_cfg / "scripts" / "sync_from_local.sh").symlink_to(
-        (bundle / "scripts" / "sync_from_local.sh").resolve()
-    )
-    (local_cfg / "scripts" / "sync_from_local.py").symlink_to(
-        (bundle / "scripts" / "sync_from_local.py").resolve()
-    )
+    (local_cfg / "scripts" / "harness.sh").symlink_to((bundle / "harness.sh").resolve())
     return bundle, local_cfg
 
 
@@ -117,7 +112,7 @@ class SyncFromLocalTests(unittest.TestCase):
             self.assertEqual(recheck_rc, 0)
 
             inst = subprocess.run(
-                [str(bundle / "install.sh"), "--check", "--target", str(local_cfg)],
+                [str(bundle / "harness.sh"), "check", "--no-skills", "--target", str(local_cfg)],
                 capture_output=True,
                 text=True,
                 check=False,
@@ -266,11 +261,12 @@ class SyncFromLocalTests(unittest.TestCase):
             (local_cfg / "rules" / "keep.md").write_text("# Keep\n", encoding="utf-8")
             (local_cfg / "rules" / "skip.md").write_text("# Skip\n", encoding="utf-8")
 
-            wrapper_link = Path(tmp) / "sync_from_local.sh"
-            wrapper_link.symlink_to(bundle / "scripts" / "sync_from_local.sh")
+            wrapper_link = Path(tmp) / "harness.sh"
+            wrapper_link.symlink_to(bundle / "harness.sh")
             proc = subprocess.run(
                 [
                     str(wrapper_link),
+                    "sync",
                     "--apply",
                     "--include",
                     "keep.md",

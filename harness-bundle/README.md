@@ -5,8 +5,8 @@
 `harness-bundle/` est l'**artefact versionné de consolidation et de redéploiement** de la configuration personnalisée des harnais d'agents IA (règles, skills custom, scripts de garde-fou et templates assainis).
 
 Il sert deux usages complémentaires avec une seule source de vérité Git :
-- **Poste de développement (`--mode symlink`)** : les fichiers restent éditables en direct dans le dépôt et sont projetés par liens symboliques dans `~/.gemini/config/`.
-- **Redéploiement autonome / conteneurs (`--mode copy`)** : une seule commande reproduit la configuration sur une autre machine ou dans les images Docker harnais (cf. `collonville-tom/dockerfile#2`, `#3` et `#8`), sans recopie manuelle ni fuite de secrets.
+- **Poste de développement (`--mode symlink`)** : les fichiers restent éditables en direct dans le dépôt et sont projetés par liens symboliques dans `~/.gemini/config/` (incluant `~/.gemini/config/scripts/harness.sh` pour invocation universelle depuis n'importe quel projet).
+- **Redéploiement autonome / conteneurs (`--mode copy`)** : une seule commande reproduit la configuration sur une autre machine ou dans les images Docker harnais (cf. `collonville-tom/dockerfile#2`, `#3` et `#8`), sans recopie manuelle ni fuite de secrets (les entrées `symlinkOnly: true` comme `harness.sh` y sont ignorées).
 
 ## Pourquoi ici (`llm-engineering/harness-bundle/`)
 
@@ -24,19 +24,19 @@ harness-bundle/
 ├── README.md
 ├── manifest.json
 ├── skills-lock.json
-├── install.sh
+├── harness.sh
 ├── rules/
 │   ├── harness-bundle-sync.md
 │   ├── openspec-clean-code.md
-│   └── openspec-git-workflow.md
+│   ├── openspec-git-workflow.md
+│   └── subagent-delegation.md
 ├── scripts/
+│   ├── bundle_installer.py
 │   ├── check_harness_bundle_sync.py
 │   ├── check_prerequisites.py
-│   ├── check_prerequisites.sh
+│   ├── harness_cli.py
 │   ├── sync_from_local.py
-│   ├── sync_from_local.sh
-│   ├── sync_third_party_skills.py
-│   └── sync_third_party_skills.sh
+│   └── sync_third_party_skills.py
 ├── skills/
 │   ├── commit-secret-check/
 │   ├── openspec-archive-delivery/
@@ -45,40 +45,52 @@ harness-bundle/
 │   ├── hooks.template.json
 │   └── mcp_config.template.json
 └── tests/
+    ├── test_check_harness_bundle_sync.py
     ├── test_check_prerequisites.py
+    ├── test_harness_cli.py
     ├── test_sync_from_local.py
     └── test_sync_third_party_skills.py
 ```
 
 | Élément | Rôle |
 |---|---|
-| `manifest.json` | Inventaire déclaratif v1.1 du bundle (`rules`, `skills`, `scripts`, `skillsLock`, `templates`, `dependencyProfiles`, `dependencies` et exclusions explicites) — source de vérité unique lue par `install.sh`. |
+| `manifest.json` | Inventaire déclaratif v1.1 du bundle (`rules`, `skills`, `scripts` avec `symlinkOnly`, `skillsLock`, `templates`, `dependencyProfiles`, `dependencies` et exclusions explicites) — source de vérité unique lue par `harness.sh`. |
 | `skills-lock.json` | Lockfile versionné (schéma v2) épinglant les skills tiers retenus par dépôt, `skillPath`, commit SHA exact et empreinte SHA-256 (zéro métadonnée machine, hors les skills de base `openspec` / `openspec-*`). |
-| `install.sh` | Installateur idempotent piloté par `manifest.json` (`--mode symlink\|copy`, `--target`, `--check`, `--dry-run`, `--replace`, `--check-deps`, `--with-third-party-skills`, `--skills-target`). |
-| `rules/harness-bundle-sync.md` | Règle globale imposant de synchroniser `harness-bundle/` via `sync_from_local.sh`, `sync_third_party_skills.sh` et `install.sh`. |
+| `harness.sh` | Point d'entrée CLI unique (Bash 3.2, bootstrap pur Bash) exposant `install`, `sync`, `check` et `prereqs` avec défauts 100 % hors ligne et aide `--help` par sous-commande. |
+| `rules/harness-bundle-sync.md` | Règle globale imposant de synchroniser `harness-bundle/` via `harness.sh` (`sync`, `check`, `install`). |
 | `rules/openspec-clean-code.md` | Règle globale Clean Code & Clean Architecture appliquée aux workflows OpenSpec (`propose`, `update`, `apply`). |
 | `rules/openspec-git-workflow.md` | Règle globale de workflow Git/GitHub, sobriété tokens et synchronisation GitHub Projects V2. |
-| `scripts/check_harness_bundle_sync.py` | Contrôleur CLI (`--check`) et hook Antigravity (`--hook`, `PreToolUse` + `Stop`) bloquant l'édition hors bundle et orientant vers `sync_from_local.sh`. |
-| `scripts/check_prerequisites.sh` | Point d'entrée Bash pur du préflight (bootstrap POSIX/`python3>=3.9`) déléguant à `check_prerequisites.py`. |
+| `rules/subagent-delegation.md` | Règle globale imposant la délégation par défaut aux sous-agents (`invoke_subagent` / `run_workflow`) avec choix du modèle et isolation d'écriture. |
+| `scripts/bundle_installer.py` | Moteur stdlib de déploiement et de vérification (`symlink`/`copy`, filtrage partagé `symlinkOnly`, sauvegardes datées, `dry-run`). |
+| `scripts/harness_cli.py` | Orchestrateur CLI Python (`install`, `sync`, `check`) assurant les défauts hors ligne et l'agrégation en un unique objet JSON valide (`--json`). |
+| `scripts/check_harness_bundle_sync.py` | Contrôleur CLI (`--check`) et hook Antigravity (`--hook`, `PreToolUse` + `Stop`) bloquant l'édition hors bundle et orientant vers `harness.sh`. |
 | `scripts/check_prerequisites.py` | Moteur générique stdlib lisant `manifest.json` v1.1 (profils, versions, pièges terrain, mode `--runtime`, sorties table / `--json` / `--print-install`). |
-| `scripts/sync_from_local.sh` | Wrapper Bash pur de synchronisation inverse (`--diff` / `--apply`) résolvant son symlink avant délégation à `sync_from_local.py`. |
 | `scripts/sync_from_local.py` | Audit et export sécurisé (local → dépôt) avec contrôle anti-secrets (`commit-secret-check`), anti-chemins personnels et assainissement des templates. |
-| `scripts/sync_third_party_skills.sh` | Wrapper Bash pur pour verrouiller, vérifier et restaurer les skills tiers épinglés dans `skills-lock.json`. |
 | `scripts/sync_third_party_skills.py` | Moteur `git` + `python3` stdlib (`--capture`, `--check`, `--install`, `--prune`, `--dry-run`, `--json`) avec checkout commit SHA exact et contrôle SHA-256. |
-| `tests/test_check_prerequisites.py` | Suite `unittest` couvrant le parsing de versions, les profils, les pièges CLI/runtime, le wrapper Bash et `install.sh --check-deps`. |
-| `tests/test_sync_from_local.py` | Suite `unittest` couvrant `--diff`, `--apply`, blocage anti-secrets/chemins personnels, symlinks externes/manquants, templates assainis et `install.sh` dynamique. |
-| `tests/test_sync_third_party_skills.py` | Suite `unittest` hors ligne (dépôts Git temporaires) couvrant `--capture`, `--check`, `--install` par SHA, blocage SHA-256, `--prune` et `install.sh --with-third-party-skills`. |
+| `tests/test_harness_cli.py` | Suite `unittest` couvrant `bundle_installer.py`, `harness_cli.py` et `harness.sh` (symlink invocation, défauts hors ligne, `symlinkOnly`, bootstrap, JSON agrégé). |
+| `tests/test_check_harness_bundle_sync.py` | Suite `unittest` couvrant le verrou d'immutabilité `PreToolUse`, le hook `Stop` et les messages de remédiation `harness.sh`. |
+| `tests/test_check_prerequisites.py` | Suite `unittest` couvrant le parsing de versions, les profils, les pièges CLI/runtime, `harness.sh prereqs` et `harness.sh install --check-deps`. |
+| `tests/test_sync_from_local.py` | Suite `unittest` couvrant `--diff`, `--apply`, blocage anti-secrets/chemins personnels, symlinks externes/manquants, templates assainis et `harness.sh sync`/`check`. |
+| `tests/test_sync_third_party_skills.py` | Suite `unittest` hors ligne (dépôts Git temporaires) couvrant `--capture`, `--check`, `--install` par SHA, blocage SHA-256, `--prune` et `harness.sh install --with-skills`. |
 | `skills/commit-secret-check/` | Skill et script Python (`check_staged_secrets.py`) bloquant la présence de secrets dans les fichiers stagés. |
 | `skills/openspec-archive-delivery/` | Skill de livraison complète pour `openspec archive` (sync, archive, push, scan Jenkins, PR, revue indépendante, merge). |
 | `skills/pr-independent-reviewer/` | Directives du sous-agent indépendant de revue de Pull Request. |
-| `../skills/mentor` *(référence)* | Skill `mentor` laissé à son emplacement historique dans `llm-engineering/skills/` et référencé par `manifest.json` et `install.sh`. |
+| `../skills/mentor` *(référence)* | Skill `mentor` laissé à son emplacement historique dans `llm-engineering/skills/` et référencé par `manifest.json` et `harness.sh`. |
 | `templates/hooks.template.json` | Modèles portables des hooks (`commit-secret-guard` et `harness-bundle-sync-guard`) utilisant `${HOME}`. |
 | `templates/mcp_config.template.json` | Modèle assaini des serveurs MCP avec placeholders d'environnement (`${JENKINS_MCP_URL}`, `${JENKINS_BASIC_AUTH_BASE64}`, `${HOME}`). |
+
+## Projection des scripts (`manifest.json`)
+
+Seuls **2 scripts** sont projetés dans `~/.gemini/config/scripts/` :
+- `check_harness_bundle_sync.py` : hook runtime (`symlink` et `copy`).
+- `harness.sh` (`"symlinkOnly": true`) : projeté en symlink sur le poste local afin d'appeler `~/.gemini/config/scripts/harness.sh` depuis n'importe quel dépôt sans chemin personnel, et ignoré sans erreur ni dérive en `--mode copy` dans les conteneurs.
+
+Les moteurs Python internes restent dans `harness-bundle/scripts/` hors projection locale.
 
 ## Garde-fou de synchronisation (`harness-bundle-sync-guard`)
 
 Le hook `harness-bundle-sync-guard` (adossé à `scripts/check_harness_bundle_sync.py --hook`) protège la cohérence sur deux événements :
-- **`PreToolUse`** (`write_file|edit_file`) : refuse l'édition directe d'un fichier non symlinké sous `~/.gemini/config/{rules,skills,scripts}` (hors les skills de base `openspec` / `openspec-*`).
+- **`PreToolUse`** (`write_file|edit_file`) : refuse l'édition directe d'un fichier non symlinké sous `~/.gemini/config/{rules,skills,scripts}` (hors les skills de base `openspec` / `openspec-*`) et des skills tiers sous `~/.agents/skills/*`.
 - **`Stop`** : détecte en fin de tour toute dérive entre `~/.gemini/config/` et `manifest.json` / `templates/` (y compris hooks ou noms de serveurs MCP ajoutés sans entrée correspondante dans `templates/`).
 
 Pour exempter un hook ou serveur MCP strictement local sur une machine, créer `~/.gemini/config/.harness-bundle-local.json` (hors Git) :
@@ -91,44 +103,47 @@ Pour exempter un hook ou serveur MCP strictement local sur une machine, créer `
 
 ## Séparation du cycle de vie
 
-- **Versionné dans `harness-bundle/`** : règles, skills personnalisés, scripts de garde-fou et templates assainis.
+- **Versionné dans `harness-bundle/`** : règles, skills personnalisés, scripts de garde-fou/CLI et templates assainis.
 - **Hors bundle (générés par CLI)** : les skills de base `openspec` / `openspec-*`, gérés et régénérés par `openspec update`.
 - **Hors Git (locaux / runtime)** : `hooks.json`, `mcp_config.json`, `config.json`, `.harness-bundle-local.json`, identifiants, sessions et caches.
 
-## Préflight des dépendances
+## Préflight des dépendances (`harness.sh prereqs`)
 
-`scripts/check_prerequisites.sh` lit `manifest.json` (schéma v1.1) en **lecture seule** pour vérifier qu'une machine ou un conteneur (`macos` / `ubuntu:26.04`) dispose des outils et versions attendus avant déploiement.
+`./harness.sh prereqs` lit `manifest.json` (schéma v1.1) en **lecture seule** (après un bootstrap Bash pur vérifiant les coreutils POSIX et `python3 >= 3.9`) pour vérifier qu'une machine ou un conteneur (`macos` / `ubuntu:26.04`) dispose des outils et versions attendus avant déploiement.
 
 ### Profils disponibles
 | Profil | Usage |
 |---|---|
-| `core` | Prérequis minimaux pour `install.sh` et les scripts de garde-fou (`bash`, utilitaires POSIX, `shasum`/`sha256sum`, `git`, `python3`). |
+| `core` | Prérequis minimaux pour `harness.sh` et les scripts de garde-fou (`bash`, utilitaires POSIX, `shasum`/`sha256sum`, `git`, `python3`). |
 | `bundle` | Outils requis par les rules, skills et templates (`openspec`, `gh`, `jq`, `nlm`/`notebooklm-mcp`). |
 | `toolchain` | Socle dev V1 validé dans `llm-engineering#2` Lot 1 (`node`, `npm`/`npx`, `uv`/`uvx`, Python 3.11 via `uv`, `rg`, `ast-grep`). |
 | `harnesses` | Harnais CLI validés progressivement (`copilot`, puis ajouts dans `manifest.json` au fil de `#2`). |
 
 ### Exemples d'utilisation
 ```bash
-./scripts/check_prerequisites.sh                                # Profils core,bundle (défaut)
-./scripts/check_prerequisites.sh --profile all                  # Contrôle complet
-./scripts/check_prerequisites.sh --profile all --json           # Sortie JSON structurée
-./scripts/check_prerequisites.sh --os ubuntu --profile all --print-install
-./scripts/check_prerequisites.sh --profile core,bundle --runtime
-./install.sh --check-deps --deps-profile core,bundle            # Bloque avant copie/symlink si KO
+./harness.sh prereqs                                            # Profils core,bundle (défaut)
+./harness.sh prereqs --profile all                              # Contrôle complet
+./harness.sh prereqs --profile all --json                       # Sortie JSON structurée
+./harness.sh prereqs --os ubuntu --profile all --print-install
+./harness.sh prereqs --profile core,bundle --runtime
+./harness.sh install --check-deps --deps-profile core,bundle    # Bloque avant copie/symlink si KO
 ```
 
 Le mode `--runtime` reste séparé du build-time et vérifie sans lire ni afficher aucun secret : auth `gh` (ou `GH_TOKEN`/`GITHUB_TOKEN`), variables MCP Jenkins (`JENKINS_MCP_URL`, `JENKINS_BASIC_AUTH_BASE64`), présence des skills de base `openspec` / `openspec-*` et accessibilité en écriture de `~/.notebooklm-mcp-cli`.
 
-## Synchronisation inverse (local → dépôt)
+## Synchronisation inverse (`harness.sh sync`)
 
-`scripts/sync_from_local.sh` vérifie qu'il n'existe dans `~/.gemini/config/{rules,skills,scripts}` que des liens symboliques valides vers `harness-bundle/` (hors les skills de base `openspec` / `openspec-*` et les exclusions de `.harness-bundle-local.json`) et ré-exporte automatiquement les nouveautés ou surcharges locales :
+`./harness.sh sync` exécute par défaut `--local --diff` (lecture seule, sans toucher `skills-lock.json`). La recapture du lockfile (`--skills`) et l'écriture (`--apply`) sont opt-in explicites :
 
 ```bash
-./scripts/sync_from_local.sh --diff                    # Audit lecture seule (défaut)
-./scripts/sync_from_local.sh --apply                   # Exporte, maj manifest/templates, backup + symlink
-./scripts/sync_from_local.sh --diff --json             # Sortie JSON structurée
-./scripts/sync_from_local.sh --apply --no-templates    # Ignore hooks.json / mcp_config.json
-./scripts/sync_from_local.sh --apply --include my-rule.md
+./harness.sh sync                               # Audit local lecture seule (--local --diff)
+./harness.sh sync --apply                       # Exporte, maj manifest/templates, backup + symlink
+./harness.sh sync --diff --json                 # Sortie JSON structurée unique
+./harness.sh sync --apply --no-templates        # Ignore hooks.json / mcp_config.json
+./harness.sh sync --apply --include my-rule.md
+./harness.sh sync --skills --diff               # Simule la recapture de skills-lock.json
+./harness.sh sync --skills --apply              # Met à jour skills-lock.json depuis ~/.agents
+./harness.sh sync --local --skills --diff --json
 ```
 
 **Garde-fous intégrés (dépôt public)** :
@@ -137,35 +152,27 @@ Le mode `--runtime` reste séparé du build-time et vérifie sans lire ni affich
 - Assainit automatiquement les nouvelles entrées `hooks.json` et `mcp_config.json` (`${HOME}`, placeholders `${PREFIX_KEY}`) avant de les fusionner dans `templates/`.
 - Les exclusions locales (`.harness-bundle-local.json`) acceptent `localHooks`, `localMcpServers`, `localRules`, `localSkills` et `localScripts`.
 
-## Skills tiers verrouillés (`skills-lock.json`)
+## Utilisation (`install` & `check`)
 
-`skills-lock.json` épingle les skills tiers externes (`ast-grep/agent-skill`, `mattpocock/skills`, `addyosmani/agent-skills`) par **commit SHA exact** et **empreinte SHA-256** (les skills de base `openspec` / `openspec-*` restent gérés par `openspec update`). La restauration s'exécute uniquement via **`git` + `python3`** (zéro dépendance `npx` ou registre npm) :
-
+### Poste de développement (liens symboliques, hors ligne par défaut)
 ```bash
-./scripts/sync_third_party_skills.sh --check                    # Audit SHA-256 lecture seule
-./scripts/sync_third_party_skills.sh --install                  # Restaure au commit exact (vérif SHA-256)
-./scripts/sync_third_party_skills.sh --install --prune          # Retire aussi les skills tiers non verrouillés
-./scripts/sync_third_party_skills.sh --capture                  # Met à jour skills-lock.json depuis ~/.agents
-./install.sh --with-third-party-skills                          # Déploie le bundle + skills tiers
-./install.sh --check --with-third-party-skills                  # Vérifie bundle + skills tiers
-```
-
-## Utilisation
-
-### Poste de développement (liens symboliques)
-```bash
-./install.sh                # Crée ou met à jour les symlinks dans ~/.gemini/config
-./install.sh --check        # Vérifie l'absence de dérive
-./install.sh --dry-run      # Simule les actions sans rien modifier
-./install.sh --replace      # Sauvegarde un fichier/dossier non-symlink avant remplacement
+./harness.sh install                            # Bundle seul (manifest.json) en symlinks
+./harness.sh install --dry-run                  # Simule les actions sans rien modifier
+./harness.sh install --replace                  # Sauvegarde un fichier/dossier non-symlink avant remplacement
+./harness.sh install --with-skills              # Déploie le bundle + restaure les skills tiers verrouillés
+./harness.sh install --all                      # Active --check-deps + --with-skills
+./harness.sh check                              # Audit global hors ligne (bundle + garde-fou + skills SHA-256)
+./harness.sh check --deps --json                # Audit complet avec préflight en un unique JSON valide
 ```
 
 ### Redéploiement autonome ou conteneur (copie)
 ```bash
-./install.sh --mode copy --target /home/user/.gemini/config
-./install.sh --mode copy --target /home/user/.gemini/config --check
+./harness.sh install --mode copy --target /path/to/.gemini/config
+./harness.sh check --mode copy --target /path/to/.gemini/config --no-skills
 ```
+
+> Les skills tiers épinglés dans `skills-lock.json` (schéma v2, `ast-grep/agent-skill`, `mattpocock/skills`, `addyosmani/agent-skills`) sont restaurés uniquement via `git` + `python3` stdlib (zéro dépendance `npx`). Option `--prune-skills` disponible avec `install --with-skills`.
 
 ## Suivi des évolutions
 
-La feuille de route et les évolutions prévues pour ce bundle (versions CLI `collonville-tom/llm-engineering#2`, plugins/MCP `collonville-tom/llm-engineering#3`, `skills-lock.json`, modèles SDD, projection multi-harnais et articulation `#8`) sont suivies dans [`collonville-tom/llm-engineering#1`](https://github.com/collonville-tom/llm-engineering/issues/1).
+La feuille de route et les évolutions prévues pour ce bundle (versions CLI `collonville-tom/llm-engineering#2`, plugins/MCP `collonville-tom/llm-engineering#3`, modèles SDD, projection multi-harnais et articulation `#8`) sont suivies dans [`collonville-tom/llm-engineering#1`](https://github.com/collonville-tom/llm-engineering/issues/1) et [`#8`](https://github.com/collonville-tom/llm-engineering/issues/8).

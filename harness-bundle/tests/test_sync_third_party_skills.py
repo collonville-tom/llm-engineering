@@ -225,40 +225,43 @@ class CaptureAndInstallTests(unittest.TestCase):
     def test_wrapper_symlink_and_installer_dry_run(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            wrapper = root / "sync_third_party_skills.sh"
-            wrapper.symlink_to(SCRIPTS_DIR / "sync_third_party_skills.sh")
+            wrapper = root / "harness.sh"
+            wrapper.symlink_to(BUNDLE_DIR / "harness.sh")
             empty_target = root / "empty"
             empty_target.mkdir()
             proc = subprocess.run(
-                [str(wrapper), "--check", "--json", "--target", str(empty_target)],
+                [str(wrapper), "check", "--mode", "copy", "--json", "--target", str(root / "cfg"), "--skills-target", str(empty_target)],
                 capture_output=True,
                 text=True,
                 check=False,
             )
             self.assertEqual(proc.returncode, 1)
             payload = json.loads(proc.stdout)
-            self.assertEqual(payload["count"], 31)
+            self.assertEqual(payload["skills"]["count"], 31)
 
             inst = subprocess.run(
                 [
-                    str(BUNDLE_DIR / "install.sh"),
+                    str(BUNDLE_DIR / "harness.sh"),
+                    "install",
                     "--mode",
                     "copy",
                     "--dry-run",
                     "--target",
                     str(root / "cfg"),
-                    "--with-third-party-skills",
+                    "--with-skills",
                     "--skills-target",
                     str(empty_target),
+                    "--json",
                 ],
                 capture_output=True,
                 text=True,
                 check=False,
             )
-            # dry-run exits 0 even though skills would be fetched from GitHub
-            self.assertEqual(inst.returncode, 0, inst.stderr) if "FETCH_ERROR" not in inst.stdout else self.assertIn(
-                "FETCH_ERROR", inst.stdout
-            )
+            inst_payload = json.loads(inst.stdout)
+            self.assertTrue(inst_payload["bundle"]["ok"])
+            self.assertEqual(inst_payload["skills"]["count"], 31)
+            if inst.returncode != 0:
+                self.assertIn("FETCH_ERROR", inst.stdout)
 
 
 if __name__ == "__main__":

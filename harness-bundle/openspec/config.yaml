@@ -47,7 +47,7 @@ lifecycle:
         1. Exécuter `python3 -m unittest discover -s tests -q` depuis `harness-bundle/` (ou `-s harness-bundle/tests` depuis la racine du dépôt).
         2. Vérifier par AST qu'aucune fonction Python applicative modifiée ne dépasse 25 lignes.
         3. Contrôler l'absence de secrets et de chemins absolus hôte (`/Users/...`, `/home/...`).
-        4. Vérifier la synchronisation locale (`./install.sh --check --with-third-party-skills` et `./scripts/sync_from_local.sh --diff`, ou leur équivalent `harness.sh`).
+        4. Vérifier la synchronisation locale (`./harness.sh check` et `./harness.sh sync --diff`).
         5. Ne faire aucun commit ni push en fin de phase.
     redirect-archive-delivery:
       title: "Redirection vers openspec-archive-delivery"

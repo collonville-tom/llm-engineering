@@ -63,10 +63,28 @@ class PreToolUseImmutabilityTests(unittest.TestCase):
             ), mock.patch.object(chbs, "REPO_DIR", repo):
                 denied = self._call_pre_tool_use(cfg / "rules" / "new.md")
                 self.assertEqual(denied.get("decision"), "deny")
+                self.assertIn("harness.sh", str(denied.get("reason")))
+                self.assertNotIn("install.sh", str(denied.get("reason")))
+                self.assertNotIn("sync_from_local.sh", str(denied.get("reason")))
                 allowed_link = self._call_pre_tool_use(managed_link)
                 self.assertEqual(allowed_link, {})
                 allowed_repo = self._call_pre_tool_use(repo / "README.md")
                 self.assertEqual(allowed_repo, {})
+
+    def test_stop_hook_detects_obsolete_script_and_guides_to_harness_sh(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cfg = root / "gemini-config"
+            (cfg / "scripts").mkdir(parents=True)
+            (cfg / "scripts" / "sync_from_local.sh").symlink_to(root / "old.sh")
+            with mock.patch.object(chbs, "CONFIG_DIR", cfg), mock.patch.object(
+                chbs, "LOCAL_EXCLUSIONS_PATH", cfg / ".harness-bundle-local.json"
+            ):
+                res = chbs.handle_stop({"terminationReason": "NO_TOOL_CALL"})
+            self.assertEqual(res.get("decision"), "continue")
+            self.assertIn("sync_from_local.sh", str(res.get("reason")))
+            self.assertIn("harness.sh sync --diff", str(res.get("reason")))
+            self.assertIn("harness.sh check", str(res.get("reason")))
 
 
 class OpenSpecOverlayContractTests(unittest.TestCase):

@@ -157,8 +157,8 @@ def check_managed_subdir_target(target: Path, sub: str) -> dict[str, Any] | None
         return {}
     return deny_response(
         "Modifiez ou créez d'abord dans harness-bundle/ puis liez via "
-        "install.sh (ou exportez via scripts/sync_from_local.sh --diff / --apply, "
-        "cf. règle harness-bundle-sync)."
+        "~/.gemini/config/scripts/harness.sh install (ou exportez via "
+        "harness.sh sync --diff / --apply, cf. règle harness-bundle-sync)."
     )
 
 
@@ -191,9 +191,9 @@ def handle_stop(payload: dict[str, Any]) -> dict[str, Any]:
         "decision": "continue",
         "reason": (
             f"Dérive détectée avec harness-bundle :\n{lines}\n"
-            "Exécute harness-bundle/scripts/sync_from_local.sh --diff puis --apply "
+            "Exécute ~/.gemini/config/scripts/harness.sh sync --diff puis --apply "
             "(contrôle anti-secrets et anti-chemins personnels intégré), puis vérifie "
-            "avec install.sh --check."
+            "avec ~/.gemini/config/scripts/harness.sh check."
         ),
     }
 
@@ -226,7 +226,7 @@ def run_check() -> int:
     for item in drift:
         print(f"DRIFT: {item}", file=sys.stderr)
     print(
-        "HINT: exécute harness-bundle/scripts/sync_from_local.sh --diff puis --apply.",
+        "HINT: exécute ~/.gemini/config/scripts/harness.sh sync --diff puis --apply.",
         file=sys.stderr,
     )
     return 1
