@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 BUNDLE_DIR = Path(__file__).resolve().parent.parent
 SCRIPTS_DIR = BUNDLE_DIR / "scripts"
@@ -39,6 +40,7 @@ def make_full_fixture_bundle(root: Path, include_symlink_only: bool = True) -> P
     for name in (
         "bundle_installer.py",
         "harness_cli.py",
+        "install_tools.py",
         "check_prerequisites.py",
         "sync_from_local.py",
         "sync_third_party_skills.py",
@@ -276,6 +278,52 @@ class HarnessCliTests(unittest.TestCase):
             self.assertFalse(fail_target.exists())
             self.assertFalse(json.loads(out_fail)["ok"])
 
+    def test_install_with_openspec_skills_isolated_and_dry_run(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bundle = make_full_fixture_bundle(root)
+            target = root / "cfg"
+            work_cwd = root / "cwd"
+            work_cwd.mkdir()
+            log_file = root / "openspec-call.json"
+            fake_bin = root / "bin"
+            fake_bin.mkdir()
+            fake_cli = fake_bin / "openspec"
+            fake_cli.write_text(
+                f"#!/usr/bin/env python3\nimport json, os, sys\nopen({str(log_file)!r}, 'w').write(json.dumps({{'argv': sys.argv[1:], 'tel': os.environ.get('OPENSPEC_TELEMETRY')}}))\n",
+                encoding="utf-8",
+            )
+            fake_cli.chmod(0o755)
+            prev_cwd = os.getcwd()
+            env_patch = {"PATH": f"{fake_bin}:{os.environ.get('PATH', '')}"}
+            try:
+                os.chdir(work_cwd)
+                with mock.patch.dict(os.environ, env_patch, clear=False):
+                    rc_dry, out_dry = self._run_cli(
+                        ["--bundle-dir", str(bundle), "install", "--target", str(target), "--with-openspec-skills", "--dry-run", "--json"]
+                    )
+                    self.assertEqual(rc_dry, 0)
+                    self.assertEqual(json.loads(out_dry)["openspecSkills"]["status"], "WOULD_INSTALL")
+                    self.assertFalse(log_file.exists())
+
+                    rc_run, out_run = self._run_cli(
+                        ["--bundle-dir", str(bundle), "install", "--target", str(target), "--with-openspec-skills", "--openspec-tools", "antigravity-cli,agents", "--json"]
+                    )
+                    self.assertEqual(rc_run, 0)
+                    self.assertEqual(json.loads(out_run)["openspecSkills"]["status"], "INSTALLED")
+                    recorded = json.loads(log_file.read_text(encoding="utf-8"))
+                    self.assertEqual(recorded["tel"], "0")
+                    self.assertEqual(recorded["argv"][:7], ["init", "--scope", "global", "--tools", "antigravity-cli,agents", "--force", "--no-animation"])
+                    self.assertFalse((work_cwd / "openspec").exists())
+
+                    rc_bad, out_bad = self._run_cli(
+                        ["--bundle-dir", str(bundle), "install", "--target", str(target), "--with-openspec-skills", "--openspec-tools", " , ", "--json"]
+                    )
+                    self.assertEqual(rc_bad, 2)
+                    self.assertFalse(json.loads(out_bad)["ok"])
+            finally:
+                os.chdir(prev_cwd)
+
     def test_sync_default_local_diff_and_combined_json(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -454,7 +502,7 @@ class HarnessShIntegrationTests(unittest.TestCase):
         bad = subprocess.run([str(script), "unknown"], capture_output=True, text=True, check=False)
         self.assertEqual(bad.returncode, 2)
         self.assertIn("unknown", bad.stderr)
-        for cmd in ([], ["install"], ["sync"], ["check"], ["prereqs"]):
+        for cmd in ([], ["install"], ["sync"], ["check"], ["prereqs"], ["install-tools"]):
             proc = subprocess.run([str(script), *cmd, "--help"], capture_output=True, text=True, check=False)
             self.assertEqual(proc.returncode, 0, proc.stderr)
             self.assertTrue(proc.stdout.strip())
@@ -478,6 +526,14 @@ class HarnessShIntegrationTests(unittest.TestCase):
             )
             self.assertEqual(chk.returncode, 0, chk.stderr)
             self.assertTrue(json.loads(chk.stdout)["ok"])
+            it_res = subprocess.run(
+                [str(link), "install-tools", "--profile", "core", "--json"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(it_res.returncode, 0, it_res.stderr)
+            self.assertEqual(json.loads(it_res.stdout)["mode"], "dry-run")
 
     def test_bootstrap_without_python3(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

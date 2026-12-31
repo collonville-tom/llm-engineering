@@ -20,10 +20,11 @@ show_global_usage() {
 Usage: harness.sh <command> [options]
 
 Commands:
-  install   Deploy bundle rules/skills/scripts from manifest.json (offline by default)
-  sync      Audit or export local config back into harness-bundle/ (--local --diff by default)
-  check     Read-only offline audit of bundle, guard, and third-party skills
-  prereqs   Detailed prerequisite preflight with pure-Bash bootstrap
+  install        Deploy bundle rules/skills/scripts from manifest.json (offline by default)
+  sync           Audit or export local config back into harness-bundle/ (--local --diff by default)
+  check          Read-only offline audit of bundle, guard, and third-party skills
+  prereqs        Detailed prerequisite preflight with pure-Bash bootstrap
+  install-tools  Plan, emit Dockerfile script, or install manifest.json tool dependencies
 
 Run 'harness.sh <command> --help' for command-specific options.
 EOF
@@ -32,6 +33,12 @@ EOF
 show_prereqs_usage() {
   cat <<'EOF'
 Usage: harness.sh prereqs [--profile <csv|all>] [--runtime] [--json] [--print-install] [--os <auto|macos|ubuntu>] [--manifest <path>] [--bundle-dir <path>] [--strict-warnings]
+EOF
+}
+
+show_install_tools_usage() {
+  cat <<'EOF'
+Usage: harness.sh install-tools [--profile <csv|all>] [--os <auto|macos|ubuntu>] [--dry-run|--emit-script|--apply] [--force] [--manifest <path>] [--bundle-dir <path>] [--json]
 EOF
 }
 
@@ -146,6 +153,20 @@ main() {
       local bundle_dir
       bundle_dir="$(resolve_bundle_dir)"
       exec python3 "${bundle_dir}/scripts/check_prerequisites.py" --bundle-dir "${bundle_dir}" "$@"
+      ;;
+    install-tools)
+      if has_flag "-h" "$@" || has_flag "--help" "$@"; then
+        show_install_tools_usage
+        exit 0
+      fi
+      local json_mode=0
+      if has_flag "--json" "$@"; then
+        json_mode=1
+      fi
+      bootstrap_check "${json_mode}"
+      local bundle_dir
+      bundle_dir="$(resolve_bundle_dir)"
+      exec python3 "${bundle_dir}/scripts/install_tools.py" --bundle-dir "${bundle_dir}" "$@"
       ;;
     install|sync|check)
       local json_mode=0
