@@ -119,7 +119,7 @@ La CLI unifiée `harness.sh` et ses moteurs Python SHALL fonctionner sous Bash 3
 - **AND** aucune sortie ni fichier généré dans le dépôt ne contient de secret ou de chemin absolu hôte (`/Users/<user>/`, `/home/<user>/`)
 
 ### Requirement: Sous-commande `install-tools` déclarative et sûre par défaut
-La sous-commande `harness.sh install-tools` SHALL fonctionner en lecture seule (`--dry-run`) par défaut pour les profils sélectionnés dans `manifest.json` (défaut `optim`), en ordonnant les dépendances par tri topologique stable sur `dependsOn` (`core` → `toolchain` → `bundle` → `optim` → `harnesses`). Elle MUST ne jamais exécuter de commande d'installation sans `--apply`, et MUST accepter `--profile <csv|all>`, `--os <auto|macos|ubuntu>`, `--emit-script`, `--force`, `--manifest` et `--json`.
+`harness.sh install-tools` SHALL fonctionner en `--dry-run` par défaut (profil défaut `optim`), trier les dépendances via `dependsOn` (`core` → `toolchain` → `bundle` → `optim` → `harnesses` → `harnesses-extra`), ne rien exécuter sans `--apply`, et accepter `--profile <csv|all>`, `--os <auto|macos|ubuntu>`, `--emit-script`, `--force`, `--manifest` et `--json`.
 
 #### Scenario: Simulation par défaut sans effet de bord
 - **WHEN** `harness.sh install-tools --profile optim` est exécuté sans `--apply`
@@ -129,7 +129,13 @@ La sous-commande `harness.sh install-tools` SHALL fonctionner en lecture seule (
 #### Scenario: Génération de script Dockerfile via `--emit-script`
 - **WHEN** `harness.sh install-tools --profile all --os ubuntu --emit-script` est exécuté depuis macOS ou Linux
 - **THEN** la sortie standard est un script shell autonome débutant par `#!/usr/bin/env bash` et `set -euo pipefail`, avec un préambule `apt-get update` conditionnel si des commandes `apt-get install` sont émises
-- **AND** les dépendances sont émises dans l'ordre `dependsOn` (`core` → `toolchain` → `bundle` → `optim` → `harnesses`), et les entrées informatives (`Preinstalled...`, `# ...`, `COPY --from=...`) sont émises en commentaires `# SKIP`
+- **AND** les dépendances sont émises dans l'ordre `dependsOn` (`core` → `toolchain` → `bundle` → `optim` → `harnesses` → `harnesses-extra`), et les entrées informatives (`Preinstalled...`, `# ...`, `COPY --from=...`) sont émises en commentaires `# SKIP`
+
+#### Scenario: Filtrage et ordre des profils `harnesses` et `harnesses-extra`
+- **WHEN** `harness.sh install-tools --profile harnesses --os ubuntu --emit-script` puis `--profile all --os ubuntu --emit-script` sont exécutés
+- **THEN** le script `harnesses` passe la syntaxe `/bin/bash -n`, inclut `copilot`, `opencode`, `claude`, `codex`, `codex-acp`, `mistral-vibe` et `aider` (avec `codex` avant `codex-acp`) et n'inclut pas `goose`
+- **AND** le script `all` place `uv` avant `uv-python-3.12`, `uv-python-3.12` avant `mistral-vibe` et `aider`, et émet `goose` sous `harnesses-extra` en fin de script
+- **AND** aucun script généré ne contient de secret ou de chemin absolu personnel (`/Users/<user>/`, `/home/<user>/`)
 
 #### Scenario: Exécution opt-in via `--apply` et re-vérification préflight
 - **WHEN** `harness.sh install-tools --profile optim --apply` est exécuté avec des outils manquants
