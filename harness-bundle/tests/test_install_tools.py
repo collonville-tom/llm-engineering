@@ -134,7 +134,7 @@ class InstallToolsCliTests(unittest.TestCase):
         return manifest
 
     def test_emit_script_real_manifest_bash_syntax_and_order(self) -> None:
-        for profile in ("optim", "all"):
+        for profile in ("optim", "harnesses", "harnesses-extra", "all"):
             with self.subTest(profile=profile):
                 rc, script = self._run_cli(["--profile", profile, "--os", "ubuntu", "--emit-script"])
                 self.assertEqual(rc, 0)
@@ -143,11 +143,23 @@ class InstallToolsCliTests(unittest.TestCase):
                 self.assertNotIn("/ho" + "me/", script)
                 chk = subprocess.run(["/bin/bash", "-n"], input=script, text=True, capture_output=True, check=False)
                 self.assertEqual(chk.returncode, 0, chk.stderr)
+                if profile == "harnesses":
+                    self.assertNotIn("# [harnesses-extra] goose", script)
+                    self.assertLess(script.index("# [harnesses] codex\n"), script.index("# [harnesses] codex-acp"))
+                    for hid in ("copilot", "opencode", "claude", "codex", "codex-acp", "mistral-vibe", "aider"):
+                        self.assertIn(f"# [harnesses] {hid}", script)
+                if profile == "harnesses-extra":
+                    self.assertIn("# [harnesses-extra] goose", script)
                 if profile == "all":
                     self.assertIn("apt-get update", script)
                     self.assertLess(script.index("# [core] curl"), script.index("# [toolchain] node"))
                     self.assertLess(script.index("# [toolchain] node"), script.index("# [bundle] openspec"))
                     self.assertLess(script.index("# [toolchain] node"), script.index("# [optim] mcporter"))
+                    self.assertLess(script.index("# [toolchain] uv\n"), script.index("# [toolchain] uv-python-3.12"))
+                    self.assertLess(script.index("# [toolchain] uv-python-3.12"), script.index("# [harnesses] mistral-vibe"))
+                    self.assertLess(script.index("# [toolchain] uv-python-3.12"), script.index("# [harnesses] aider"))
+                    self.assertLess(script.index("# [harnesses] codex\n"), script.index("# [harnesses] codex-acp"))
+                    self.assertLess(script.index("# [harnesses] aider"), script.index("# [harnesses-extra] goose"))
 
     def test_dry_run_apply_force_and_failure_with_mocks(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
