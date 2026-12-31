@@ -29,6 +29,14 @@ class VersionAndProfileTests(unittest.TestCase):
             ("ripgrep 16.0.0", None, "16.0.0", (16, 0, 0)),
             ("git version 2.54.0 (Apple Git-157)", None, "2.54.0", (2, 54, 0)),
             ("cpython-3.11.18-macos-aarch64-none", r"cpython-(3\.11\.\d+)", "3.11.18", (3, 11, 18)),
+            ("cpython-3.12.16-macos-aarch64-none", r"cpython-(3\.12\.\d+)", "3.12.16", (3, 12, 16)),
+            ("opencode v2.6.6", None, "2.6.6", (2, 6, 6)),
+            ("2.1.358 (Claude Code)", None, "2.1.358", (2, 1, 358)),
+            ("codex-cli 0.180.0", None, "0.180.0", (0, 180, 0)),
+            ("@agentclientprotocol/codex-acp 2.18.0", None, "2.18.0", (2, 18, 0)),
+            ("vibe 3.2.10", None, "3.2.10", (3, 2, 10)),
+            ("aider 0.86.2", None, "0.86.2", (0, 86, 2)),
+            ("1.64.0", None, "1.64.0", (1, 64, 0)),
             ("GNU bash, version 3.2.57(1)-release", None, "3.2.57", (3, 2, 57)),
         ]
         for text, pattern, expected_raw, expected_tuple in samples:
@@ -50,6 +58,15 @@ class VersionAndProfileTests(unittest.TestCase):
         self.assertEqual(cp.resolve_profiles("all", available), available)
         with self.assertRaises(ValueError):
             cp.resolve_profiles("core,unknown", available)
+
+    def test_format_dep_rows_aligns_harnesses_extra(self) -> None:
+        deps = [
+            cp.CheckItem(id="bash", profile="core", status="OK", version="3.2.57", path="/bin/bash"),
+            cp.CheckItem(id="goose", profile="harnesses-extra", status="OK", version="1.64.0", path="/usr/local/bin/goose"),
+        ]
+        lines = cp.format_dep_rows(deps)
+        self.assertEqual(lines[2].index("bash"), lines[3].index("goose"))
+        self.assertEqual(lines[0].index("TOOL"), lines[2].index("bash"))
 
 
 class ManifestContractTests(unittest.TestCase):
@@ -74,10 +91,22 @@ class ManifestContractTests(unittest.TestCase):
         self.assertEqual(by_id["neuledge-context"]["pinnedVersion"], "2.0.6")
         self.assertEqual(by_id["neuledge-context"]["binary"], "context")
         self.assertIn("dockerfileHint", by_id["uv"])
-        for dep_id in ("node", "uv", "gh", "rtk"):
+        for dep_id in ("node", "uv", "gh", "rtk", "opencode", "goose"):
             ubuntu_cmd = by_id[dep_id]["install"]["ubuntu"]
             self.assertIn("sha256sum", ubuntu_cmd)
             self.assertFalse(ubuntu_cmd.lstrip().startswith(("#", "COPY --from=")))
+        self.assertIn("harnesses-extra", manifest["dependencyProfiles"])
+        self.assertEqual(by_id["uv-python-3.12"]["pinnedVersion"], "3.12.16")
+        self.assertEqual(by_id["uv-python-3.12"]["dependsOn"], ["uv"])
+        for hid in ("copilot", "opencode", "claude", "codex", "codex-acp", "mistral-vibe", "aider"):
+            self.assertEqual(by_id[hid]["profile"], "harnesses")
+        self.assertIn("--allow-scripts=@anthropic-ai/claude-code", by_id["claude"]["install"]["ubuntu"])
+        self.assertEqual(by_id["codex-acp"]["dependsOn"], ["npm", "codex"])
+        self.assertEqual(by_id["mistral-vibe"]["additionalBinaries"], ["vibe-acp", "vibe-app-server"])
+        self.assertEqual(by_id["mistral-vibe"]["dependsOn"], ["uv", "uv-python-3.12"])
+        self.assertEqual(by_id["aider"]["dependsOn"], ["uv", "uv-python-3.12"])
+        self.assertEqual(by_id["goose"]["profile"], "harnesses-extra")
+        self.assertTrue(by_id["goose"].get("optional"))
         for dep in manifest["dependencies"]:
             for parent in dep.get("dependsOn") or []:
                 self.assertIn(parent, by_id, f"{dep['id']} dependsOn missing {parent}")

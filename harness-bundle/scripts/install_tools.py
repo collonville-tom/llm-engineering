@@ -24,7 +24,7 @@ if str(SCRIPT_DIR) not in sys.path:
 
 import check_prerequisites as cp  # noqa: E402
 
-CANONICAL_PROFILE_ORDER = ("core", "toolchain", "bundle", "optim", "harnesses")
+CANONICAL_PROFILE_ORDER = ("core", "toolchain", "bundle", "optim", "harnesses", "harnesses-extra")
 NON_RUNNABLE_PREFIXES = ("#", "Preinstalled", "COPY --from=")
 
 

@@ -123,10 +123,11 @@ Pour exempter un hook ou serveur MCP strictement local sur une machine, créer `
 | Profil | Usage |
 |---|---|
 | `core` | Prérequis minimaux pour `harness.sh` et les téléchargements vérifiés (`bash`, utilitaires POSIX, `shasum`/`sha256sum`, `curl`/`tar`/`ca-certificates`, `git`, `python3`). |
-| `toolchain` | Socle dev V1 validé dans `llm-engineering#2` Lot 1 (`node >= 24`, `npm`/`npx`, `uv`/`uvx`, Python 3.11 via `uv`, `rg`, `ast-grep`). |
+| `toolchain` | Socle dev V1 validé dans `llm-engineering#2` Lot 1 (`node >= 24`, `npm`/`npx`, `uv`/`uvx`, Python 3.11 et 3.12 via `uv`, `rg`, `ast-grep`). |
 | `bundle` | Outils requis par les rules, skills et templates (`openspec`, `gh`, `jq`, `nlm`/`notebooklm-mcp`). |
 | `optim` | Outils d'économie de tokens validés dans `llm-engineering#3` (`rtk 1.0.1`, `mcporter 0.20.1`, `neuledge-context 2.0.6` / binaire `context`). |
-| `harnesses` | Harnais CLI validés progressivement (`copilot`, puis ajouts dans `manifest.json` au fil de `#2` — `opencode` reste suivi dans `#2` Lot 2). |
+| `harnesses` | Harnais CLI V1 cœur validés dans `llm-engineering#2` (`copilot 1.0.129`, `opencode 2.6.6`, `claude 2.1.358`, `codex 0.180.0`, `codex-acp 2.18.0`, `mistral-vibe 3.2.10` avec `vibe-acp`/`vibe-app-server`, `aider 0.86.2`). |
+| `harnesses-extra` | Harnais CLI V1 optionnels local-first (`goose 1.64.0`, ~185 MB, `optional: true`). |
 
 ### Exemples d'utilisation
 ```bash
@@ -142,15 +143,21 @@ Le mode `--runtime` reste séparé du build-time et vérifie sans lire ni affich
 
 ## Installation des outils & Dockerfile (`harness.sh install-tools`)
 
-`./harness.sh install-tools` consomme `manifest.json`, ordonne les dépendances par tri topologique stable via `dependsOn` (`core` → `toolchain` → `bundle` → `optim` → `harnesses`), et fonctionne en **lecture seule (`--dry-run`) par défaut**.
+`./harness.sh install-tools` consomme `manifest.json`, ordonne les dépendances par tri topologique stable via `dependsOn` (`core` → `toolchain` → `bundle` → `optim` → `harnesses` → `harnesses-extra`), et fonctionne en **lecture seule (`--dry-run`) par défaut**.
 
-> **Prérequis Node.js** : `node.minVersion` est relevé à `24.0.0` (exigé par `mcporter 0.20.1`). Sur Ubuntu/Linux vierge, `node`, `uv`, `gh` et `rtk` utilisent des archives officielles vérifiées par `sha256sum -c` (`dockerfileHint` multi-stage conservé sur `uv`).
+> **Prérequis & vigilances terrain** :
+> - `node.minVersion` est relevé à `24.0.0` (exigé par `mcporter 0.20.1`). Sur Ubuntu/Linux vierge, `node`, `uv`, `gh`, `rtk`, `opencode` et `goose` utilisent des archives officielles vérifiées par `sha256sum -c` (`dockerfileHint` multi-stage conservé sur `uv`).
+> - `uv-python-3.12` (`3.12.16`) complète `uv-python-3.11` pour `mistral-vibe` (`>=3.12`) et `aider-chat` (`>=3.10,<3.13`).
+> - **`npm 11` (`allowScripts`)** : `claude` sous Ubuntu passe `--allow-scripts=@anthropic-ai/claude-code` (ne jamais configurer `allow-scripts` globalement).
+> - **Abonnement Claude & confidentialité Aider** : ne **pas** passer `--bare` à `claude` lorsque l'objectif est d'utiliser l'abonnement OAuth ; définir `AIDER_ANALYTICS_DISABLE=true` (ou `--analytics-disable`) pour `aider` en conteneur isolé.
+> - **Hors `manifest.json`** : `agy` (`1.2.17`, binaire propriétaire hôte), `Toad` (`llm-engineering#15`), ainsi que les outils reportés/rejetés V2 (`dsh`, `cline`, `hermes`, `openclaw`, `tau`, `openhands`, `freebuff`, `free-claude-code` — `llm-engineering#16`).
 
 ```bash
-./harness.sh install-tools --profile optim                                # Dry-run (défaut)
-./harness.sh install-tools --profile optim --apply                        # Installe manquants + préflight
-./harness.sh install-tools --profile optim --os ubuntu --emit-script      # Script Dockerfile
-./harness.sh install-tools --profile all --os ubuntu --emit-script        # Socle complet Linux
+./harness.sh install-tools --profile optim                                             # Dry-run (défaut)
+./harness.sh install-tools --profile optim --apply                                     # Installe manquants + préflight
+./harness.sh install-tools --profile harnesses --os ubuntu --emit-script               # Harnais CLI V1 cœur (sans goose)
+./harness.sh install-tools --profile core,toolchain,bundle,optim,harnesses --os ubuntu --emit-script
+./harness.sh install-tools --profile all --os ubuntu --emit-script                     # Socle complet + harnesses-extra (goose)
 ```
 
 Exemple de consommation dans un `Dockerfile` Ubuntu :

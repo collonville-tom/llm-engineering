@@ -85,7 +85,8 @@
     "toolchain": "V1 developer toolchain validated in llm-engineering#2 Lot 1.",
     "bundle": "CLI tools required by custom rules, skills, and MCP templates.",
     "optim": "Token optimization tools validated in llm-engineering#3.",
-    "harnesses": "Agent CLI harnesses validated progressively in llm-engineering#2."
+    "harnesses": "Core V1 agent CLI harnesses validated in llm-engineering#2.",
+    "harnesses-extra": "Optional V1 agent CLI harnesses (local-first / extended footprint) validated in llm-engineering#2."
   },
   "dependencies": [
     {
@@ -251,6 +252,28 @@
         "macos": "uv python install 3.11",
         "ubuntu": "uv python install 3.11"
       }
+    },
+    {
+      "id": "uv-python-3.12",
+      "profile": "toolchain",
+      "checkType": "command",
+      "command": [
+        "uv",
+        "python",
+        "list",
+        "--only-installed"
+      ],
+      "versionRegex": "cpython-(3\\.12\\.\\d+)",
+      "minVersion": "3.12.0",
+      "pinnedVersion": "3.12.16",
+      "dependsOn": [
+        "uv"
+      ],
+      "install": {
+        "macos": "uv python install 3.12",
+        "ubuntu": "uv python install 3.12"
+      },
+      "note": "Required by mistral-vibe (>=3.12) and aider-chat (<3.13,>=3.10)."
     },
     {
       "id": "ripgrep",
@@ -428,6 +451,140 @@
         "macos": "npm install -g @github/copilot@1.0.129",
         "ubuntu": "npm install -g @github/copilot@1.0.129"
       }
+    },
+    {
+      "id": "opencode",
+      "profile": "harnesses",
+      "binary": "opencode",
+      "versionArgs": [
+        "--version"
+      ],
+      "minVersion": "2.6.6",
+      "pinnedVersion": "2.6.6",
+      "dependsOn": [
+        "curl"
+      ],
+      "install": {
+        "macos": "bash -ec 'set -euo pipefail; tmp=$(mktemp -d); trap \"rm -rf -- $tmp\" EXIT; case \"$(uname -m)\" in x86_64) arch=x64;; arm64|aarch64) arch=arm64;; *) echo \"Unsupported arch: $(uname -m)\" >&2; exit 1;; esac; pkg=\"opencode-darwin-${arch}.zip\"; base=\"https://github.com/anomalyco/opencode/releases/download/v2.6.6\"; curl -fsSL \"${base}/${pkg}\" -o \"${tmp}/${pkg}\"; curl -fsSL \"${base}/SHA256SUMS\" -o \"${tmp}/SHA256SUMS\"; (cd \"${tmp}\" && grep \"  ${pkg}$\" SHA256SUMS | shasum -a 256 -c -); unzip -qo \"${tmp}/${pkg}\" -d \"${tmp}/extract\"; bin=$(find \"${tmp}/extract\" -maxdepth 2 -type f -name opencode | head -n 1); mkdir -p \"$HOME/.local/bin\"; install -m 0755 \"${bin}\" \"$HOME/.local/bin/opencode\"'",
+        "ubuntu": "bash -ec 'set -euo pipefail; tmp=$(mktemp -d); trap \"rm -rf -- $tmp\" EXIT; case \"$(uname -m)\" in x86_64) arch=x64;; aarch64|arm64) arch=arm64;; *) echo \"Unsupported arch: $(uname -m)\" >&2; exit 1;; esac; pkg=\"opencode-linux-${arch}.tar.gz\"; base=\"https://github.com/anomalyco/opencode/releases/download/v2.6.6\"; curl -fsSL \"${base}/${pkg}\" -o \"${tmp}/${pkg}\"; curl -fsSL \"${base}/SHA256SUMS\" -o \"${tmp}/SHA256SUMS\"; (cd \"${tmp}\" && grep \"  ${pkg}$\" SHA256SUMS | sha256sum -c -); mkdir -p \"${tmp}/extract\"; tar -xzf \"${tmp}/${pkg}\" -C \"${tmp}/extract\"; bin=$(find \"${tmp}/extract\" -maxdepth 2 -type f -name opencode | head -n 1); install -m 0755 \"${bin}\" /usr/local/bin/opencode'"
+      },
+      "note": "Supports 'opencode acp', 10 free models without auth, and 'opencode stats --json --cost'."
+    },
+    {
+      "id": "claude",
+      "profile": "harnesses",
+      "binary": "claude",
+      "versionArgs": [
+        "--version"
+      ],
+      "minVersion": "2.1.358",
+      "pinnedVersion": "2.1.358",
+      "dependsOn": [
+        "npm"
+      ],
+      "install": {
+        "macos": "npm install -g @anthropic-ai/claude-code@2.1.358",
+        "ubuntu": "npm install -g --allow-scripts=@anthropic-ai/claude-code @anthropic-ai/claude-code@2.1.358"
+      },
+      "note": "Preserves Claude OAuth subscription in interactive and '-p' modes; never pass '--bare' when using subscription auth. Exposes 'claude mcp serve'."
+    },
+    {
+      "id": "codex",
+      "profile": "harnesses",
+      "binary": "codex",
+      "versionArgs": [
+        "--version"
+      ],
+      "minVersion": "0.180.0",
+      "pinnedVersion": "0.180.0",
+      "dependsOn": [
+        "npm"
+      ],
+      "install": {
+        "macos": "npm install -g @openai/codex@0.180.0",
+        "ubuntu": "npm install -g @openai/codex@0.180.0"
+      },
+      "note": "OpenAI Codex CLI (ChatGPT subscription, API key, or --oss local provider)."
+    },
+    {
+      "id": "codex-acp",
+      "profile": "harnesses",
+      "binary": "codex-acp",
+      "versionArgs": [
+        "--version"
+      ],
+      "minVersion": "2.18.0",
+      "pinnedVersion": "2.18.0",
+      "dependsOn": [
+        "npm",
+        "codex"
+      ],
+      "install": {
+        "macos": "npm install -g @agentclientprotocol/codex-acp@2.18.0",
+        "ubuntu": "npm install -g @agentclientprotocol/codex-acp@2.18.0"
+      },
+      "note": "Official Agent Client Protocol (ACP v1) server for Codex CLI; exposes chat-gpt and api-key authMethods."
+    },
+    {
+      "id": "mistral-vibe",
+      "profile": "harnesses",
+      "binary": "vibe",
+      "additionalBinaries": [
+        "vibe-acp",
+        "vibe-app-server"
+      ],
+      "versionArgs": [
+        "--version"
+      ],
+      "minVersion": "3.2.10",
+      "pinnedVersion": "3.2.10",
+      "dependsOn": [
+        "uv",
+        "uv-python-3.12"
+      ],
+      "install": {
+        "macos": "uv tool install --python 3.12 mistral-vibe==3.2.10",
+        "ubuntu": "uv tool install --python 3.12 mistral-vibe==3.2.10"
+      },
+      "note": "Installs vibe, vibe-acp (ACP v1), and vibe-app-server; native OTLP and --output-dir export.json support."
+    },
+    {
+      "id": "aider",
+      "profile": "harnesses",
+      "binary": "aider",
+      "versionArgs": [
+        "--version"
+      ],
+      "minVersion": "0.86.2",
+      "pinnedVersion": "0.86.2",
+      "dependsOn": [
+        "uv",
+        "uv-python-3.12"
+      ],
+      "install": {
+        "macos": "uv tool install --python 3.12 aider-chat==0.86.2",
+        "ubuntu": "uv tool install --python 3.12 aider-chat==0.86.2"
+      },
+      "note": "Layer 2 lightweight worker (Ollama/LiteLLM via --openai-api-base). Set AIDER_ANALYTICS_DISABLE=true (or --analytics-disable) in isolated containers."
+    },
+    {
+      "id": "goose",
+      "profile": "harnesses-extra",
+      "optional": true,
+      "binary": "goose",
+      "versionArgs": [
+        "--version"
+      ],
+      "minVersion": "1.64.0",
+      "pinnedVersion": "1.64.0",
+      "dependsOn": [
+        "curl"
+      ],
+      "install": {
+        "macos": "brew install block-goose-cli",
+        "ubuntu": "bash -ec 'set -euo pipefail; tmp=$(mktemp -d); trap \"rm -rf -- $tmp\" EXIT; case \"$(uname -m)\" in x86_64) pkg=\"goose-x86_64-unknown-linux-gnu.tar.gz\"; sha=\"a0a1f491f9adf74ed78ba81c0b75465aac3d7ff41dade4ff38c818336ad36b00\";; aarch64|arm64) pkg=\"goose-aarch64-unknown-linux-gnu.tar.gz\"; sha=\"a07eded07570c758fa02942dadbdb86a2496c9361fad800a51eeae352fe657e3\";; *) echo \"Unsupported arch: $(uname -m)\" >&2; exit 1;; esac; base=\"https://github.com/aaif-goose/goose/releases/download/v1.64.0\"; curl -fsSL \"${base}/${pkg}\" -o \"${tmp}/${pkg}\"; printf \"%s  %s\\n\" \"${sha}\" \"${pkg}\" | (cd \"${tmp}\" && sha256sum -c -); mkdir -p \"${tmp}/extract\"; tar -xzf \"${tmp}/${pkg}\" -C \"${tmp}/extract\"; bin=$(find \"${tmp}/extract\" -maxdepth 2 -type f -name goose | head -n 1); install -m 0755 \"${bin}\" /usr/local/bin/goose'"
+      },
+      "note": "Optional local-first Rust agent (Apache-2.0, ~185 MB) with native 'goose acp' and 'goose serve'."
     }
   ],
   "excludedFromArtifact": [

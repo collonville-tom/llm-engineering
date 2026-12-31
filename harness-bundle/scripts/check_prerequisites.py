@@ -523,14 +523,14 @@ def format_install_block(report: Report) -> str:
 
 def format_dep_rows(dependencies: list[CheckItem]) -> list[str]:
     lines = [
-        f"{'PROFILE':<10} {'TOOL':<20} {'STATUS':<9} {'VERSION':<10} PATH / DETAIL",
-        "-" * 78,
+        f"{'PROFILE':<16} {'TOOL':<20} {'STATUS':<9} {'VERSION':<10} PATH / DETAIL",
+        "-" * 84,
     ]
     for item in dependencies:
         info = item.path or ""
         if item.detail:
             info = f"{info} ({item.detail})" if info else item.detail
-        lines.append(f"{item.profile:<10} {item.id:<20} {item.status:<9} {(item.version or '-'):<10} {info}")
+        lines.append(f"{item.profile:<16} {item.id:<20} {item.status:<9} {(item.version or '-'):<10} {info}")
     return lines
 
 
